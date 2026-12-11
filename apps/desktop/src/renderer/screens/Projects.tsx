@@ -4,7 +4,7 @@ import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
 import { Logo } from '../Logo';
 import { PHASES, fmtMin } from '../format';
-import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck } from 'lucide-react';
 
 const ST = { running: 'Ishlayapti', paused: 'Pauzada', done: 'Tugagan' } as const;
 interface Props {
@@ -12,10 +12,10 @@ interface Props {
   statusOf: (p: Project) => Project['status'];
   usage: number | null;
   onNew: () => void; onOpen: (p: Project) => void; onOpenMany: (ps: Project[]) => void;
-  onToggle: (p: Project) => void; onRunAll: () => void; onPauseAll: () => void; onBack?: () => void;
+  onToggle: (p: Project) => void; onRunAll: () => void; onPauseAll: () => void; onBack?: () => void; onAdmin?: () => void;
 }
 
-export function Projects({ list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack }: Props) {
+export function Projects({ list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin }: Props) {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const running = list.filter((p) => statusOf(p) === 'running');
@@ -32,6 +32,7 @@ export function Projects({ list, live, openIds, statusOf, usage, onNew, onOpen, 
             <button className="btn" onClick={onRunAll}><Play size={16} />Barchasini ishga tushirish</button>
             <button className="btn" onClick={onPauseAll}><Pause size={16} />Barchasini pauza</button>
             <button className="btn" onClick={() => setPhoneOpen(true)}><Smartphone size={16} />Telefon</button>
+            {onAdmin && <button className="btn" onClick={onAdmin}><ShieldCheck size={16} />Boshqaruv paneli</button>}
             <button className="btn primary" onClick={onNew}><Plus size={16} />Yangi loyiha</button>
             <UserMenu />
           </div>

@@ -28,6 +28,14 @@ export const DANGEROUS_BASH = [
   'ssh', 'scp', 'rsync', 'vercel', 'fly deploy', 'netlify deploy', 'gh release', 'curl | sh', 'wget | sh',
 ];
 
+// Xavfsiz, faqat loyiha ichida ishlaydigan buyruqlar — tasdiqsiz ruxsat (test, build, lint, git o'qish).
+export const SAFE_BASH = [
+  'node --test', 'node --check', 'npm test', 'npm run test', 'npm run build', 'npm run lint', 'npm install', 'npm ci',
+  'pnpm test', 'pnpm run', 'pnpm install', 'yarn test', 'npx vitest', 'npx jest', 'npx tsc', 'npx eslint', 'npx prettier',
+  'python3 -m pytest', 'pytest', 'python3 -m unittest', 'go test', 'go build', 'cargo test', 'cargo build',
+  'ls', 'cat', 'head', 'tail', 'wc', 'grep', 'mkdir', 'git status', 'git diff', 'git log', 'git add', 'git commit',
+];
+
 export function buildArgs(spec: RunSpec): string[] {
   const args = ['-p', spec.prompt, '--output-format', 'stream-json', '--verbose', '--model', MODEL_IDS[spec.model]];
   if (spec.sessionId) args.push('--resume', spec.sessionId);
@@ -35,6 +43,7 @@ export function buildArgs(spec: RunSpec): string[] {
   // observe → faqat reja rejimi; worker/full → fayl tahrirlash ruxsat, xavfli buyruqlar taqiqlangan.
   // MVP: 'full' ham xavfli amallarni bloklaydi; engine rad etilgan amallar uchun ApprovalRequest yuboradi (qayta ishga tushirmaydi).
   args.push('--permission-mode', spec.permission === 'observe' ? 'plan' : 'acceptEdits');
+  if (spec.permission !== 'observe') args.push('--allowedTools', SAFE_BASH.map((p) => `Bash(${p}:*)`).join(','));
   if (spec.permission !== 'observe') args.push('--disallowedTools', DANGEROUS_BASH.map((p) => `Bash(${p}:*)`).join(','));
   return args;
 }

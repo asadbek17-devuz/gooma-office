@@ -9,7 +9,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import { Channel, authProof, b64, deriveKeys, newSecret, proofEq, secretFrom, toHex, unb64, randomBytes } from './crypto';
-import type { EngineCommand, OfficeEvent, Project } from '@gooma/shared';
+import type { DeviceInfo, EngineCommand, OfficeEvent, Project } from '@gooma/shared';
 
 export interface RemoteOptions {
   port?: number;
@@ -23,6 +23,8 @@ export interface RemoteOptions {
   tls?: { key: string | Buffer; cert: string | Buffer };
 }
 export interface RemoteServer {
+  devices(): DeviceInfo[];
+  kick(id: string): boolean;
   url: string;
   pairingUrl: string;
   qrDataUrl: string;
@@ -86,6 +88,7 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
   const root = opts.staticDir ? path.resolve(opts.staticDir) : null;
   const history: OfficeEvent[] = []; // so'nggi hodisalar (ring)
   const authed = new Map<WebSocket, Channel>();
+  const meta = new Map<WebSocket, DeviceInfo>();
   const fails = new Map<string, { n: number; until: number }>();
 
   const blocked = (ip: string) => (fails.get(ip)?.until ?? 0) > Date.now();
@@ -123,7 +126,7 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
       let ch: Channel | null = null;
       const deny = () => { fail(ip); ws.close(4401, 'unauthorized'); };
       const timer = setTimeout(() => { if (!ch) ws.close(4401, 'unauthorized'); }, 5000);
-      ws.on('close', () => { clearTimeout(timer); authed.delete(ws); });
+      ws.on('close', () => { clearTimeout(timer); authed.delete(ws); meta.delete(ws); });
       ws.send(JSON.stringify({ t: 'challenge', n: b64(sn) }));
       ws.on('message', async (raw) => {
         const text = raw.toString();
@@ -140,9 +143,12 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
           const projects = await opts.listProjects().catch(() => []);
           if (ws.readyState !== 1) return;
           ws.send(c.seal({ t: 'ready', projects, history }));
+          const now = new Date().toISOString();
+          meta.set(ws, { id: b64(randomBytes(9)).replace(/[^a-zA-Z0-9]/g, 'x'), ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), connectedAt: now, lastSeenAt: now });
           authed.set(ws, c); // tayyor xabaridan keyingina jonli hodisalar
           return;
         }
+        const dv = meta.get(ws); if (dv) dv.lastSeenAt = new Date().toISOString();
         const m = ch.open(text);
         if (!obj(m)) { ws.close(4400, 'bad frame'); return; } // buzilgan / takror / eski kadr
         const reply = (x: unknown) => { if (ws.readyState === 1) ws.send(ch!.seal(x)); };
@@ -165,6 +171,11 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
   return {
     url, pairingUrl, qrDataUrl, token, port,
     get clients() { return authed.size; },
+    devices() { return [...meta.values()].map((d) => ({ ...d })); },
+    kick(id) {
+      for (const [ws, d] of meta) if (d.id === id) { ws.close(4403, 'kicked'); setTimeout(() => ws.terminate(), 500).unref(); authed.delete(ws); meta.delete(ws); return true; }
+      return false;
+    },
     broadcast(e) {
       history.push(e);
       // Har loyiha uchun ~200 ta; loyihasiz hodisalar umumiy ro'yxatda

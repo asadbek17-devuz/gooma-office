@@ -1,4 +1,4 @@
-import type { AuthResult, UserAuthBridge, UserPublic } from '@gooma/shared';
+import type { AdminBridge, AdminUserRow, AuthResult, DeviceInfo, LoginEvent, UserAuthBridge, UserPublic } from '@gooma/shared';
 import { passwordProblems } from '@gooma/shared';
 import type { AgentInfo, AgentStatus, ApprovalRequest, GoomaBridge, Project, RoleId, RoomId, ScopedEvent } from '@gooma/shared';
 import { ROLES, defaultTeam } from '@gooma/shared';
@@ -99,7 +99,7 @@ function createMockUsers(): UsersApi {
       const pr = passwordProblems(password);
       if (pr.length) return { ok: false, error: pr.join('; ') };
       if (db.some((x) => x.username === u)) return { ok: false, error: 'Bu login band' };
-      const user = { id: 'u' + Date.now(), username: u, displayName: displayName.trim() || u, createdAt: new Date().toISOString(), pw: password };
+      const user = { id: 'u' + Date.now(), isAdmin: db.length === 0, username: u, displayName: displayName.trim() || u, createdAt: new Date().toISOString(), pw: password };
       db.push(user);
       return { ok: true, user };
     },
@@ -133,3 +133,52 @@ function createMockUsers(): UsersApi {
 export const users: UsersApi = window.gooma?.users
   ? { ...window.gooma.users, ...(window.gooma as unknown as { usersExt: UsersExt }).usersExt }
   : createMockUsers();
+
+// ── Boshqaruv paneli: haqiqiy ko'prik yoki brauzer uchun soxta ma'lumotlar ──
+function createMockAdmin(): AdminBridge {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  let users: AdminUserRow[] = [
+    { id: 'a1', username: 'asadbek', displayName: 'Asadbek', isAdmin: true, disabled: false, createdAt: ago(60 * 24 * 30), lastLoginAt: ago(1), failedAttempts: 0, projectCount: 3, online: true },
+    { id: 'a2', username: 'malika', displayName: 'Malika Karimova', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 12), lastLoginAt: ago(95), failedAttempts: 0, projectCount: 2, online: false },
+    { id: 'a3', username: 'jasur', displayName: 'Jasur', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 5), lastLoginAt: ago(300), failedAttempts: 0, lockedUntil: new Date(Date.now() + 4 * 60_000).toISOString(), projectCount: 0, online: false },
+    { id: 'a4', username: 'dilnoza', displayName: 'Dilnoza', isAdmin: false, disabled: true, createdAt: ago(60 * 24 * 2), failedAttempts: 0, projectCount: 1, online: false },
+  ];
+  let events: LoginEvent[] = [
+    { id: 5, userId: 'a1', username: 'asadbek', at: ago(1), ok: true, source: 'desktop', reason: 'ok' },
+    { id: 4, userId: 'a3', username: 'jasur', at: ago(3), ok: false, source: 'desktop', reason: 'locked' },
+    { id: 3, userId: 'a4', username: 'dilnoza', at: ago(40), ok: false, source: 'desktop', reason: 'disabled' },
+    { id: 2, username: 'admin', at: ago(120), ok: false, source: 'desktop', reason: 'unknown_user' },
+    { id: 1, userId: 'a2', username: 'malika', at: ago(95), ok: true, source: 'unlock', reason: 'ok' },
+  ];
+  let devices: DeviceInfo[] = [
+    { id: 'd1', ip: '192.168.0.23', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1', connectedAt: ago(12), lastSeenAt: ago(0) },
+    { id: 'd2', ip: '192.168.0.41', userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36', connectedAt: ago(75), lastSeenAt: ago(2) },
+  ];
+  const ok = async (): Promise<AuthResult> => ({ ok: true });
+  const patch = (id: string, f: (u: AdminUserRow) => AdminUserRow) => { users = users.map((u) => (u.id === id ? f(u) : u)); };
+  const admins = () => users.filter((u) => u.isAdmin && !u.disabled).length;
+  return {
+    listUsers: async () => users.map((u) => ({ ...u })),
+    loginHistory: async (n = 100) => events.slice(0, n),
+    async setDisabled(id, d) {
+      const u = users.find((x) => x.id === id);
+      if (d && u?.online) return { ok: false, error: 'O‘zingizni o‘chira olmaysiz' };
+      if (d && u?.isAdmin && admins() <= 1) return { ok: false, error: 'Oxirgi administratorni o‘chirib bo‘lmaydi' };
+      patch(id, (x) => ({ ...x, disabled: d })); return ok();
+    },
+    async setAdmin(id, v) {
+      const u = users.find((x) => x.id === id);
+      if (!v && u?.isAdmin && admins() <= 1) return { ok: false, error: 'Oxirgi administratorni olib bo‘lmaydi' };
+      patch(id, (x) => ({ ...x, isAdmin: v })); return ok();
+    },
+    async unlock(id) { patch(id, (x) => ({ ...x, lockedUntil: undefined, failedAttempts: 0 })); return ok(); },
+    async resetPassword(_id, pw) { const p = passwordProblems(pw); return p.length ? { ok: false, error: p.join('; ') } : ok(); },
+    async deleteUser(id) {
+      if (users.find((x) => x.id === id)?.online) return { ok: false, error: 'O‘zingizni o‘chira olmaysiz' };
+      users = users.filter((x) => x.id !== id); return ok();
+    },
+    devices: async () => devices.map((d) => ({ ...d })),
+    async kickDevice(id) { devices = devices.filter((d) => d.id !== id); },
+  };
+}
+export const adminApi: AdminBridge | undefined = window.gooma ? window.gooma.admin : createMockAdmin();

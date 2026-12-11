@@ -101,3 +101,21 @@ describe('dev', () => {
     await d.stop();
   });
 });
+
+describe('remote devices', () => {
+  it('qurilmalar ro‘yxati va kick', async () => {
+    const { s } = await mk();
+    const c = await connect(s.port, s.token);
+    expect(c.ready?.t).toBe('ready');
+    const d = s.devices();
+    expect(d).toHaveLength(1);
+    expect(d[0].ip).toMatch(/127\.0\.0\.1/);
+    expect(s.clients).toBe(1);
+    const gone = closed(c.w);
+    expect(s.kick(d[0].id)).toBe(true);
+    expect(await gone).toBe(4403);
+    expect(s.devices()).toHaveLength(0);
+    expect(s.kick('yoq')).toBe(false);
+    await s.stop();
+  });
+});

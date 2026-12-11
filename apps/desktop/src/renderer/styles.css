@@ -240,3 +240,39 @@ aside h3 { font-size: 16px; }
 .uname { display: flex; flex-direction: column; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); }
 .lockov { position: fixed; inset: 0; z-index: 100; background: var(--ink); display: grid; place-items: center; padding: 24px; }
 .lockbox { width: min(400px, 100%); align-items: stretch; text-align: center; padding: 30px; border-radius: 26px; background: var(--desk); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; } .lockbox .avatar { align-self: center; } .lockbox .fld { text-align: left; }
+
+/* Loyiha kartasi: katak va nom bir qatorda, tugmalar teng */
+.proj label.ih { flex-direction: row; align-items: center; gap: 10px; min-width: 0; color: var(--paper); }
+.proj label.ih b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proj input[type=checkbox] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; cursor: pointer; }
+.proj .row { margin-top: 4px; } .proj .row .btn { flex: 1 1 0; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+/* Progress jadvali past ekranda ham o'qiladigan bo'lsin */
+.canvas > .progress-overlay, .progress-panel { min-height: 0; }
+
+/* Onboarding qadamlari: Hisob -> Claude ulash -> Loyihalar */
+.onb-steps { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font: 600 12px var(--body); color: var(--muted, #8a857c); }
+.onb-steps span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.onb-steps i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-style: normal; font-size: 11px; background: #232326; color: #bdb7ad; }
+.onb-steps .done { color: #5ED39A; } .onb-steps .done i { background: rgba(94, 211, 154, .16); color: #5ED39A; }
+.onb-steps .cur { color: var(--paper, #F4EFE6); } .onb-steps .cur i { background: var(--orange, #FF5A1F); color: #fff; }
+.onb-steps em { flex: 1; height: 1px; background: var(--line, #2a2a2e); min-width: 12px; }
+
+/* ───── Boshqaruv paneli ───── */
+.adsec { display: flex; flex-direction: column; gap: 12px; }
+.tblwrap { padding: 0; overflow: visible; }
+.tbl { width: 100%; border-collapse: collapse; }
+.tbl th { text-align: left; font: 600 12px var(--head); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl .num { text-align: right; }
+.ucell { display: flex; align-items: center; gap: 12px; }
+.avatar.sm { width: 34px; height: 34px; font-size: 14px; cursor: default; flex: none; }
+.avatar.sm:hover { background: var(--orange-dim); color: var(--orange-2); }
+.actcell { position: relative; text-align: right; width: 1%; white-space: nowrap; }
+.amenu { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 240px; }
+.btn.danger { color: #ff7b7b; border-color: rgba(255, 123, 123, .4); }
+.pill.offp { background: rgba(255, 123, 123, .14); color: #ff7b7b; }
+.infonote { display: flex; gap: 10px; align-items: center; color: var(--muted); background: var(--desk); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 14px; }
+.warnbox { display: flex; gap: 10px; align-items: flex-start; background: var(--orange-dim); border: 1px solid rgba(255, 90, 31, .45); color: var(--paper); border-radius: var(--r-sm); padding: 12px 14px; }
+.warnbox svg { flex: none; color: var(--orange-2); margin-top: 2px; }

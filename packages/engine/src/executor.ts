@@ -3,7 +3,7 @@ import { mapRunEvent } from './events.js';
 import { readForAgent } from './memory.js';
 import { rolePrompt } from './roles.js';
 import { budgets } from './saver.js';
-import { ensureWorktree, listAgentBranches, WORKTREE_ROLES } from './worktrees.js';
+import { commitWorktree, currentBranch, ensureWorktree, listAgentBranches, mergeAgentBranch, syncWorktree, WORKTREE_ROLES } from './worktrees.js';
 import type { AgentState, ProjectCtx } from './types.js';
 
 export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): Promise<{ ok: boolean; output: string }> {
@@ -37,7 +37,7 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
   // 3. cwd: kod yozuvchilar o'z worktree'sida
   let cwd = proj.path;
   if (WORKTREE_ROLES.includes(role)) {
-    try { cwd = await ensureWorktree(proj.path, id); } catch (e: any) { ctx.feed('Tizim', `Worktree yaratilmadi: ${e?.message ?? e}`); }
+    try { cwd = await ensureWorktree(proj.path, id); await syncWorktree(cwd, await currentBranch(proj.path)); } catch (e: any) { ctx.feed('Tizim', `Worktree yaratilmadi: ${e?.message ?? e}`); }
   }
 
   // 4. Ishga tushirish
@@ -74,6 +74,17 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
   } catch (e: any) { ok = false; output = String(e?.message ?? e); }
   if (stopReason) { ok = false; output = `Tejamkor to'xtatdi: ${stopReason}`; ctx.feed('Tejamkor', `${agent.info.name} to'xtatildi: ${stopReason}`, '#5EE0D0'); }
   await ctx.saver.record(ctx, usage, saved);
+
+  // 5. Kod yozuvchi ishini commit qilib, asosiy papkaga qo'shadi (testerlar va foydalanuvchi ko'rsin)
+  if (ok && cwd !== proj.path) {
+    try {
+      if (await commitWorktree(cwd, `${agent.info.name}: ${task.title}`)) {
+        const m = await mergeAgentBranch(proj.path, `gooma/${id}`);
+        if (m.ok) ctx.feed('Tizim', `${agent.info.name} ishi asosiy papkaga qo'shildi`, '#5ED39A');
+        else ctx.feed('Tizim', `Ziddiyat: ${agent.info.name} ishi qo'shilmadi — integratsiya kerak`, '#FF8A5B');
+      }
+    } catch (e: any) { ctx.feed('Tizim', `Commit/merge xatosi: ${String(e?.message ?? e).slice(0, 160)}`, '#FF8A5B'); }
+  }
 
   agent.info.taskId = undefined;
   set(ok ? 'done' : 'error', ok ? 'Tayyor!' : 'Xatolik');

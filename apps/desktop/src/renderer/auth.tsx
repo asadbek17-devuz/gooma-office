@@ -2,11 +2,11 @@ import { createContext, useContext, useState } from 'react';
 import type { FormEvent } from 'react';
 import { passwordProblems, PASSWORD_MIN_LENGTH } from '@gooma/shared';
 import type { UserPublic } from '@gooma/shared';
-import { Check, X, Eye, EyeOff, LogOut, Lock, KeyRound, UserRound } from 'lucide-react';
+import { ShieldCheck, Check, X, Eye, EyeOff, LogOut, Lock, KeyRound, UserRound } from 'lucide-react';
 import { users } from './bridge';
 import { Logo } from './Logo';
 
-export const UserCtx = createContext<{ user: UserPublic; lock: () => void; logout: () => void } | null>(null);
+export const UserCtx = createContext<{ user: UserPublic; lock: () => void; logout: () => void; openAdmin?: () => void } | null>(null);
 
 function strength(pw: string): number {
   let s = 0;
@@ -17,7 +17,7 @@ function strength(pw: string): number {
   return pw ? Math.max(1, s) : 0;
 }
 
-function PasswordInput({ value, onChange, label, autoComplete, autoFocus }: { value: string; onChange: (v: string) => void; label: string; autoComplete: string; autoFocus?: boolean }) {
+export function PasswordInput({ value, onChange, label, autoComplete, autoFocus }: { value: string; onChange: (v: string) => void; label: string; autoComplete: string; autoFocus?: boolean }) {
   const [show, setShow] = useState(false);
   return (
     <label className="fld"><span>{label}</span>
@@ -29,7 +29,7 @@ function PasswordInput({ value, onChange, label, autoComplete, autoFocus }: { va
   );
 }
 
-function Checklist({ pw }: { pw: string }) {
+export function Checklist({ pw }: { pw: string }) {
   const bad = new Set(passwordProblems(pw));
   const all = passwordProblems('');
   const lv = strength(pw);
@@ -156,12 +156,13 @@ export function UserMenu() {
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   if (!ctx) return null;
-  const { user, lock, logout } = ctx;
+  const { user, lock, logout, openAdmin } = ctx;
   return (
     <div className="cfgwrap">
       <button className="avatar" aria-label="Foydalanuvchi menyusi" onClick={() => setOpen((v) => !v)}>{user.displayName.charAt(0).toUpperCase()}</button>
       {open && <div className="cfgpop umenu">
         <div className="uname"><b>{user.displayName}</b><span className="tiny muted">@{user.username}</span></div>
+        {user.isAdmin && openAdmin && <button className="btn wide" onClick={() => { setOpen(false); openAdmin(); }}><ShieldCheck size={16} />Boshqaruv paneli</button>}
         <button className="btn wide" onClick={() => { setPwOpen(true); setOpen(false); }}><KeyRound size={16} />Parolni o‘zgartirish</button>
         <button className="btn wide" onClick={() => { setOpen(false); lock(); }}><Lock size={16} />Qulflash</button>
         <button className="btn wide" onClick={() => { setOpen(false); logout(); }}><LogOut size={16} />Chiqish</button>

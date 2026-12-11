@@ -125,12 +125,34 @@ function registerIpc() {
   ipcMain.handle('gooma:users.lock', () => { if (user) locked = true; });
   ipcMain.handle('gooma:users.unlock', async (_e, p: string): Promise<AuthResult> => {
     if (!user) return { ok: false, error: 'Avval tizimga kiring' };
-    const r = await (await getAuth()).login(user.username, String(p));
+    const r = await (await getAuth()).login(user.username, String(p), 'unlock');
     if (!r.ok) return { ok: false, error: r.error };
     r.cipher?.wipe(); // joriy sessiya kaliti o'zgarmaydi
     locked = false;
     return { ok: true, user };
   });
+
+  // admin.* — kirgan, qulflanmagan VA admin bo'lgan foydalanuvchi (bazadan tekshiriladi)
+  const adm = <A extends unknown[], R>(ch: string, fn: (actorId: string, a: Auth, ...x: A) => R | Promise<R>) =>
+    ipcMain.handle(`gooma:admin.${ch}`, async (_e, ...x) => {
+      const u = requireUser();
+      const a = await getAuth();
+      if (!(await a.isAdmin(u.id))) throw new Error('Bu amal faqat administratorga ruxsat etilgan');
+      return fn(u.id, a, ...(x as A));
+    });
+  adm('listUsers', (id, a) => a.listUsers(id));
+  adm('loginHistory', (id, a, limit?: number) => a.loginHistory(id, typeof limit === 'number' ? limit : 100));
+  adm('setDisabled', (id, a, uid: string, d: boolean) => a.setDisabled(id, String(uid), !!d));
+  adm('setAdmin', (id, a, uid: string, v: boolean) => a.setAdmin(id, String(uid), !!v));
+  adm('unlock', (id, a, uid: string) => a.unlock(id, String(uid)));
+  adm('resetPassword', (id, a, uid: string, pw: string) => a.resetPassword(id, String(uid), String(pw)));
+  adm('deleteUser', async (id, a, uid: string) => {
+    const r = await a.deleteUser(id, String(uid));
+    if (r.ok) try { fs.rmSync(userDir(String(uid)), { recursive: true, force: true }); } catch { /* ignore */ }
+    return r;
+  });
+  adm('devices', () => remote?.devices() ?? []);
+  adm('kickDevice', (_id, _a, did: string) => { remote?.kick(String(did)); });
 
   h('gooma:send', async (cmd: EngineCommand) => {
     if (cmd.type === 'approval.answer') {

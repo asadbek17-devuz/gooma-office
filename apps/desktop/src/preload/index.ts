@@ -30,6 +30,17 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     unlock: (p: string) => ipcRenderer.invoke('gooma:users.unlock', p),
     lockState: () => ipcRenderer.invoke('gooma:users.lockState'),
   },
+  admin: {
+    listUsers: () => ipcRenderer.invoke('gooma:admin.listUsers'),
+    loginHistory: (limit) => ipcRenderer.invoke('gooma:admin.loginHistory', limit),
+    setDisabled: (id, d) => ipcRenderer.invoke('gooma:admin.setDisabled', id, d),
+    setAdmin: (id, v) => ipcRenderer.invoke('gooma:admin.setAdmin', id, v),
+    unlock: (id) => ipcRenderer.invoke('gooma:admin.unlock', id),
+    resetPassword: (id, pw) => ipcRenderer.invoke('gooma:admin.resetPassword', id, pw),
+    deleteUser: (id) => ipcRenderer.invoke('gooma:admin.deleteUser', id),
+    devices: () => ipcRenderer.invoke('gooma:admin.devices'),
+    kickDevice: (id) => ipcRenderer.invoke('gooma:admin.kickDevice', id),
+  },
   nvim: {
     available: () => ipcRenderer.invoke('gooma:nvim.available'),
     open: (cwd) => ipcRenderer.invoke('gooma:nvim.open', cwd),

@@ -44,3 +44,39 @@ export async function mergeBranches(projectPath: string, branches: string[]): Pr
   }
   return { merged, conflicts };
 }
+
+/** Agent ishini o'z branchida commit qiladi. O'zgarish bo'lmasa false. */
+export async function commitWorktree(dir: string, message: string): Promise<boolean> {
+  await git(dir, 'add', '-A');
+  const { stdout } = await git(dir, 'status', '--porcelain');
+  if (!stdout.trim()) return false;
+  await git(dir, 'commit', '-q', '-m', message.slice(0, 200));
+  return true;
+}
+
+const mergeLocks = new Map<string, Promise<unknown>>();
+/** Agent branchini asosiy papkaga (joriy branch) merge qiladi; ketma-ket, loyiha bo'yicha qulf bilan.
+ *  Ziddiyat bo'lsa merge bekor qilinadi va false qaytadi. Asosiy papkadagi commit qilinmagan
+ *  o'zgarishlar (masalan LOYIHA.md) avval commit qilinadi. */
+export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string }> {
+  const prev = mergeLocks.get(projectPath) ?? Promise.resolve();
+  const run = prev.catch(() => {}).then(async () => {
+    await git(projectPath, 'add', '-A');
+    const { stdout } = await git(projectPath, 'status', '--porcelain');
+    if (stdout.trim()) await git(projectPath, 'commit', '-q', '-m', 'gooma: hujjatlar yangilandi');
+    try { await git(projectPath, 'merge', '--no-edit', '-q', branch); return { ok: true }; }
+    catch (e: any) { await git(projectPath, 'merge', '--abort').catch(() => {}); return { ok: false, error: String(e?.stderr || e?.message || e).slice(0, 300) }; }
+  });
+  mergeLocks.set(projectPath, run);
+  return run;
+}
+
+/** Worktree'ni asosiy branchdagi so'nggi holatga yangilaydi (boshqa agentlar ishi ko'rinsin). */
+export async function syncWorktree(dir: string, mainBranch: string): Promise<void> {
+  try { await git(dir, 'merge', '--no-edit', '-q', mainBranch); } catch { await git(dir, 'merge', '--abort').catch(() => {}); }
+}
+
+export async function currentBranch(path: string): Promise<string> {
+  const { stdout } = await git(path, 'rev-parse', '--abbrev-ref', 'HEAD');
+  return stdout.trim();
+}

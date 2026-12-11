@@ -231,6 +231,7 @@ export interface ApprovalRequest {
 
 // Electron preload orqali renderer'ga beriladigan API
 export interface GoomaBridge {
+  admin?: AdminBridge; // Boshqaruv paneli (faqat adminlar)
   users?: UserAuthBridge; // gooma foydalanuvchilari (login/parol, shifrlash)
   send(cmd: EngineCommand): Promise<void>;
   onEvent(cb: (e: ScopedEvent) => void): () => void; // e.projectId — qaysi loyihaga tegishli
@@ -279,6 +280,7 @@ export interface UserPublic {
   displayName: string;
   createdAt: string;
   lastLoginAt?: string;
+  isAdmin?: boolean;
 }
 
 export interface AuthResult {
@@ -305,4 +307,47 @@ export function passwordProblems(pw: string): string[] {
   if (!/[a-zа-я]/i.test(pw)) p.push('Kamida bitta harf');
   if (!/\d/.test(pw)) p.push('Kamida bitta raqam');
   return p;
+}
+
+// ───────────── Boshqaruv paneli (admin) ─────────────
+export interface AdminUserRow {
+  id: string;
+  username: string;
+  displayName: string;
+  isAdmin: boolean;
+  disabled: boolean;
+  createdAt: string;
+  lastLoginAt?: string;
+  failedAttempts: number;
+  lockedUntil?: string;
+  projectCount: number;
+  online: boolean;
+}
+export interface LoginEvent {
+  id: number;
+  userId?: string;
+  username: string;
+  at: string;
+  ok: boolean;
+  source: 'desktop' | 'unlock';
+  reason?: string; // 'ok' | 'wrong_password' | 'locked' | 'disabled' | 'unknown_user'
+}
+export interface DeviceInfo {
+  id: string;
+  ip: string;
+  userAgent: string;
+  connectedAt: string;
+  lastSeenAt: string;
+}
+export interface AdminBridge {
+  listUsers(): Promise<AdminUserRow[]>;
+  loginHistory(limit?: number): Promise<LoginEvent[]>;
+  setDisabled(userId: string, disabled: boolean): Promise<AuthResult>;
+  setAdmin(userId: string, isAdmin: boolean): Promise<AuthResult>;
+  unlock(userId: string): Promise<AuthResult>;
+  /** Yangi DEK yaratiladi: foydalanuvchining eski shifrlangan ma'lumotlari o'qilmay qoladi */
+  resetPassword(userId: string, newPassword: string): Promise<AuthResult>;
+  deleteUser(userId: string): Promise<AuthResult>;
+  devices(): Promise<DeviceInfo[]>;
+  kickDevice(id: string): Promise<void>;
 }

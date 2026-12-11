@@ -9,10 +9,11 @@ import { Login } from './screens/Login';
 import { TeamBuilder } from './screens/TeamBuilder';
 import { Projects } from './screens/Projects';
 import { Office } from './screens/Office';
+import { Admin } from './screens/Admin';
 import { TabBar } from './TabBar';
 import type { Tone } from './TabBar';
 
-type Screen = 'boot' | 'login' | 'projects' | 'team' | 'office';
+type Screen = 'boot' | 'login' | 'projects' | 'team' | 'office' | 'admin';
 const ACTIVE = new Set(['working', 'thinking', 'testing', 'reviewing', 'reading', 'walking']);
 
 function derive(id: string, s: OfficeState | undefined): ProjectLiveStatus {
@@ -164,7 +165,7 @@ function AppInner({ reset }: { reset: () => void }) {
   if (!user) return gate ? <AuthGate onDone={setUser} /> : <div className="center muted">…</div>;
   const view = body();
   return (
-    <UserCtx.Provider value={{ user, lock, logout }}>
+    <UserCtx.Provider value={{ user, lock, logout, openAdmin: () => setScreen('admin') }}>
       {view}
       {locked && <LockScreen user={user} onUnlocked={() => setLocked(false)} onLogout={logout} />}
     </UserCtx.Provider>
@@ -173,6 +174,7 @@ function AppInner({ reset }: { reset: () => void }) {
   function body() {
   if (screen === 'boot') return <div className="center muted">…</div>;
   if (screen === 'login') return <Login onDone={() => setScreen('projects')} />;
+  if (screen === 'admin') return <Admin onBack={() => setScreen(openIds.length && activeId ? 'office' : 'projects')} />;
   if (screen === 'team') return <TeamBuilder onCreated={created} onBack={() => setScreen('projects')} />;
   const project = projects.find((p) => p.id === activeId);
   if (screen === 'office' && project) {
@@ -191,7 +193,7 @@ function AppInner({ reset }: { reset: () => void }) {
   }
   return <Projects list={projects} live={live} openIds={openIds} statusOf={statusOf} onNew={() => setScreen('team')}
     onOpen={(p) => openMany([p])} onOpenMany={openMany} onToggle={togglePause} onRunAll={() => bulk(true)} onPauseAll={() => bulk(false)}
-    onBack={openIds.length && activeId ? () => activate(activeId) : undefined}
+    onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
     usage={Object.values(states).map((s) => s.usage?.limitUsedPct).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null ? b : Math.max(a, b)), null)} />;
   }
 }
