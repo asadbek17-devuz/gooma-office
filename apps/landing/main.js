@@ -1,7 +1,7 @@
 // Yuklab olish havolalari — faqat shu yerni o‘zgartiring.
 // GitHub Releases ishlatsangiz, URL'larni to‘liq manzilga almashtiring.
 // Internetda (Vercel) fayllar GitHub Releases'dan olinadi; lokal serverda downloads/ papkasidan.
-const RELEASE_BASE = 'https://github.com/addevuz17/gooma-releases/releases/download/v0.1.0/';
+const RELEASE_BASE = 'https://github.com/asadbek17-devuz/gooma-releases/releases/download/v0.1.0/';
 const FILE_BASE = /^(localhost|127\.0\.0\.1|192\.168\.|10\.)/.test(location.hostname) || false ? 'downloads/' : RELEASE_BASE;
 const DOWNLOADS = {
   version: '0.1.0',
