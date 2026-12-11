@@ -139,7 +139,23 @@ export type OfficeEvent =
   | { type: 'usage'; usage: UsageStats }
   | { type: 'report'; report: PmReport }
   | { type: 'memory.read'; agentId: string; file: string; pct: number } // LOYIHA.md o'qish jarayoni
+  | { type: 'pm.options'; projectId: string; choice: PmChoice } // PM variantlar va maslahat beradi
   | { type: 'error'; message: string };
+
+// PM foydalanuvchiga variantlar taklif qiladi (masalan: "To'lov uchun qaysi tizim?")
+export interface PmOption {
+  id: string;
+  title: string; // qisqa nom: "Click"
+  detail: string; // nimasi yaxshi/yomon
+  recommended?: boolean; // PM tavsiyasi
+}
+export interface PmChoice {
+  id: string;
+  question: string;
+  options: PmOption[];
+  advice: string; // PM maslahati: nega shu variantni tavsiya qiladi
+  allowCustom: boolean; // "boshqa" deb o'zi yozishi mumkin
+}
 
 // ───────────── Buyruqlar (UI → engine) ─────────────
 export type EngineCommand =
@@ -150,7 +166,8 @@ export type EngineCommand =
   | { type: 'project.resume'; projectId: string }
   | { type: 'team.update'; projectId: string; team: TeamConfig }
   | { type: 'settings.update'; projectId: string; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
-  | { type: 'approval.answer'; requestId: string; approved: boolean };
+  | { type: 'approval.answer'; requestId: string; approved: boolean }
+  | { type: 'pm.choose'; projectId: string; choiceId: string; optionId?: string; custom?: string };
 
 // Xavfli amal uchun tasdiq so'rovi (engine → UI)
 export interface ApprovalRequest {
@@ -171,3 +188,8 @@ export interface GoomaBridge {
     login(): Promise<{ ok: boolean; error?: string }>;
   };
 }
+
+// ───────────── Brend ─────────────
+// Logodagi "oo" — ikkita aniq yumaloq ilmoqli cheksizlik belgisi (viewBox 0 0 120 60, stroke 11).
+export const LOGO_OO_PATH = 'M50.2 17.8A19.5 19.5 0 1 0 50.2 42.2L69.8 17.8A19.5 19.5 0 1 1 69.8 42.2Z';
+export const BRAND_ORANGE = '#FF5A1F';

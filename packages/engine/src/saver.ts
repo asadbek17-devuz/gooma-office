@@ -1,0 +1,68 @@
+import { ROLES, type ModelTier, type OfficeEvent, type RoleId, type SaverMode, type Task, type UsageStats } from '@gooma/shared';
+import type { ProjectCtx } from './types.js';
+
+export const TOKEN_BUDGET = Number(process.env.GOOMA_TOKEN_BUDGET ?? 2_000_000);
+const BUDGETS: Record<SaverMode, { memory: number; deps: number; maxTurns: number }> = {
+  saver: { memory: 2500, deps: 1500, maxTurns: 25 },
+  balanced: { memory: 6000, deps: 3000, maxTurns: 40 },
+  power: { memory: 16000, deps: 8000, maxTurns: 80 },
+};
+export const budgets = (m: SaverMode) => BUDGETS[m];
+export const estTokens = (s: string) => Math.ceil(s.length / 4);
+
+export class LoopGuard {
+  private last = ''; private repeats = 0; private turns = 0;
+  constructor(private maxTurns: number, private maxRepeat = 4) {}
+  /** Sabab matnini qaytaradi, agent to'xtatilishi kerak bo'lsa. */
+  tool(name: string, input: unknown): string | undefined {
+    const sig = name + JSON.stringify(input);
+    this.repeats = sig === this.last ? this.repeats + 1 : 1; this.last = sig;
+    if (++this.turns > this.maxTurns) return `juda ko'p qadam (${this.maxTurns})`;
+    if (this.repeats >= this.maxRepeat) return `bir xil chaqiruv ${this.repeats} marta takrorlandi (${name})`;
+  }
+}
+
+export class Saver {
+  private totals = new Map<string, UsageStats>();
+  private warned = new Set<string>();
+
+  compress(text: string, max: number): { text: string; savedTokens: number } {
+    if (text.length <= max) return { text, savedTokens: 0 };
+    const head = Math.floor(max * 0.6); const tail = max - head;
+    return { text: `${text.slice(0, head)}\n…[Tejamkor: ${text.length - max} belgi qisqartirildi]…\n${text.slice(-tail)}`, savedTokens: estTokens(text) - estTokens(text.slice(0, max)) };
+  }
+
+  isSimple(task: Pick<Task, 'title' | 'prompt'>): boolean {
+    return task.prompt.length < 500 && /readme|docs?\b|hujjat|rename|typo|comment|izoh|format|lint|changelog/i.test(task.title);
+  }
+
+  pickModel(role: RoleId, task: Pick<Task, 'title' | 'prompt'>, mode: SaverMode): { model: ModelTier; downgraded: boolean } {
+    const base = ROLES[role].model;
+    if (mode === 'power' || role === 'pm' || base === 'haiku') return { model: base, downgraded: false };
+    if (this.isSimple(task)) return { model: 'haiku', downgraded: true };
+    if (mode === 'saver' && base === 'opus') return { model: 'sonnet', downgraded: true };
+    return { model: base, downgraded: false };
+  }
+
+  guard(mode: SaverMode) { return new LoopGuard(BUDGETS[mode].maxTurns); }
+
+  private async totalsFor(ctx: ProjectCtx): Promise<UsageStats> {
+    let t = this.totals.get(ctx.project.id);
+    if (!t) { t = await ctx.db.getUsage(ctx.project.id); this.totals.set(ctx.project.id, t); }
+    return t;
+  }
+
+  async record(ctx: ProjectCtx, u: { input: number; output: number; cacheRead: number }, savedTokens = 0): Promise<UsageStats> {
+    const t = await this.totalsFor(ctx);
+    t.inputTokens += u.input; t.outputTokens += u.output; t.cacheReadTokens += u.cacheRead; t.savedTokens += savedTokens;
+    t.limitUsedPct = Math.min(100, Math.round(((t.inputTokens + t.outputTokens) / TOKEN_BUDGET) * 1000) / 10);
+    await ctx.db.addUsage(ctx.project.id, { inputTokens: u.input, outputTokens: u.output, cacheReadTokens: u.cacheRead, savedTokens, limitUsedPct: t.limitUsedPct });
+    const ev: OfficeEvent = { type: 'usage', usage: { ...t } };
+    ctx.emit(ev);
+    if (t.limitUsedPct >= 80 && !this.warned.has(ctx.project.id)) {
+      this.warned.add(ctx.project.id);
+      ctx.feed('Tejamkor', `Diqqat: limitning ${Math.round(t.limitUsedPct)}% ishlatildi`, '#5EE0D0');
+    }
+    return t;
+  }
+}

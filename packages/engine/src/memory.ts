@@ -1,0 +1,71 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import type { ProjectCtx, AgentState } from './types.js';
+import { rolePrompt } from './roles.js';
+
+export const SECTIONS = ['Maqsad', 'Qarorlar', 'Holat', 'Keyingi qadam'] as const;
+export const memoryPath = (projectPath: string) => join(projectPath, 'docs', 'LOYIHA.md');
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export const template = (name: string) =>
+  `# ${name}\n\n## Maqsad\n(hali belgilanmagan)\n\n## Qarorlar\n\n## Holat\n\n## Keyingi qadam\n`;
+
+export async function ensureMemory(projectPath: string, name: string): Promise<string> {
+  const p = memoryPath(projectPath);
+  await mkdir(dirname(p), { recursive: true });
+  try { return await readFile(p, 'utf8'); } catch { await writeFile(p, template(name)); return template(name); }
+}
+
+export async function readMemory(projectPath: string): Promise<string> {
+  try { return await readFile(memoryPath(projectPath), 'utf8'); } catch { return ''; }
+}
+
+export const hasAllSections = (doc: string) => SECTIONS.every((s) => doc.includes(`## ${s}`));
+
+/** Agent "o'qiydi": library'ga boradi, memory.read pct hodisalari; oxirgi o'qilgan joydan davom etadi. Yangi qismni qaytaradi. */
+export async function readForAgent(ctx: ProjectCtx, a: AgentState): Promise<string> {
+  const doc = await readMemory(ctx.project.path);
+  const resumed = !!a.sessionId; // sessiya davom etsa, faqat yangi qism kerak
+  let from = resumed ? a.memoryOffset : 0;
+  if (from > doc.length) from = 0;
+  const id = a.info.id;
+  ctx.emit({ type: 'agent.move', agentId: id, to: 'library' });
+  ctx.emit({ type: 'agent.status', agentId: id, status: 'reading', bubble: "LOYIHA.md o'qimoqda" });
+  const steps = 4;
+  for (let i = 0; i <= steps; i++) {
+    ctx.emit({ type: 'memory.read', agentId: id, file: 'docs/LOYIHA.md', pct: Math.round((i / steps) * 100) });
+    if (i < steps) await sleep(ctx.delayMs);
+  }
+  a.memoryOffset = doc.length;
+  await ctx.db.upsertAgent({ projectId: ctx.project.id, id, role: a.info.role, name: a.info.name, memoryOffset: doc.length });
+  return doc.slice(from);
+}
+
+/** Kotiba (haiku) LOYIHA.md ni yangilaydi; agent bo'lmasa yoki natija yaroqsiz bo'lsa — oddiy qo'shish. */
+export async function updateMemory(ctx: ProjectCtx, taskTitle: string, taskOutput: string): Promise<void> {
+  const path = ctx.project.path;
+  const doc = await readMemory(path) || template(ctx.project.name);
+  const sec = [...ctx.agents.values()].find((x) => x.info.role === 'secretary' && !x.busy);
+  const line = `- ${taskTitle}: ${taskOutput.replace(/\s+/g, ' ').slice(0, 160)}`;
+  const fallback = () => (doc.includes('## Holat') ? doc.replace(/## Holat\n/, `## Holat\n${line}\n`) : `${doc}\n## Holat\n${line}\n`);
+  let next = fallback();
+  if (sec) {
+    sec.busy = true;
+    ctx.emit({ type: 'agent.status', agentId: sec.info.id, status: 'working', bubble: 'LOYIHA.md yangilamoqda' });
+    try {
+      const prompt = `Vazifa bajarildi: ${taskTitle}\nNatija: ${ctx.saver.compress(taskOutput, 1200).text}\n\nQuyidagi hujjatni yangilang (Holat va kerak bo'lsa Qarorlar/Keyingi qadam). Faqat to'liq hujjatni qaytaring.\n=== LOYIHA.md ===\n${ctx.saver.compress(doc, 6000).text}\n=== END ===`;
+      let out = '';
+      const usage = { input: 0, output: 0, cacheRead: 0 };
+      for await (const ev of ctx.runner.run({ prompt, cwd: path, model: 'haiku', systemPrompt: rolePrompt('secretary'), permission: 'observe', role: 'secretary', purpose: 'memory', meta: { title: taskTitle } })) {
+        if (ev.kind === 'result' && !ev.isError) { out = ev.text.trim(); usage.input = ev.usage.input; usage.output = ev.usage.output; usage.cacheRead = ev.usage.cacheRead; }
+      }
+      await ctx.saver.record(ctx, usage);
+      if (hasAllSections(out)) next = out.endsWith('\n') ? out : out + '\n';
+    } catch { /* fallback */ } finally {
+      sec.busy = false;
+      ctx.emit({ type: 'agent.status', agentId: sec.info.id, status: 'idle' });
+    }
+  }
+  await writeFile(memoryPath(path), next);
+  ctx.feed('Kotiba', 'LOYIHA.md yangilandi', '#F2F2F2');
+}

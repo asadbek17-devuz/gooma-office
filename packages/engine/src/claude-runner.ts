@@ -1,0 +1,89 @@
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { MODEL_IDS, type ModelTier, type PermissionMode, type RoleId, type TeamConfig } from '@gooma/shared';
+
+export interface RunSpec {
+  prompt: string;
+  cwd: string;
+  model: ModelTier;
+  systemPrompt: string;
+  permission: PermissionMode;
+  sessionId?: string;
+  role: RoleId;
+  purpose: 'plan' | 'task' | 'memory' | 'report';
+  meta?: { team?: TeamConfig; title?: string };
+}
+export interface Usage { input: number; output: number; cacheRead: number }
+export type RunEvent =
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'text'; text: string }
+  | { kind: 'tool'; name: string; input: Record<string, unknown> }
+  | { kind: 'result'; text: string; isError: boolean; usage: Usage; turns: number; denials: { tool: string; input: Record<string, unknown> }[] };
+export interface Runner { run(spec: RunSpec, signal?: AbortSignal): AsyncGenerator<RunEvent> }
+
+// Xavfli Bash andozalari — doim taqiqlanadi (hech qachon --dangerously-skip-permissions ishlatilmaydi).
+export const DANGEROUS_BASH = [
+  'rm -rf', 'rm -fr', 'git push', 'git reset --hard', 'git clean -fd', 'sudo', 'su', 'chmod -R 777', 'mkfs', 'dd',
+  'npm publish', 'npm run deploy', 'pnpm deploy', 'pnpm publish', 'yarn deploy', 'docker push', 'kubectl', 'terraform apply',
+  'ssh', 'scp', 'rsync', 'vercel', 'fly deploy', 'netlify deploy', 'gh release', 'curl | sh', 'wget | sh',
+];
+
+export function buildArgs(spec: RunSpec): string[] {
+  const args = ['-p', spec.prompt, '--output-format', 'stream-json', '--verbose', '--model', MODEL_IDS[spec.model]];
+  if (spec.sessionId) args.push('--resume', spec.sessionId);
+  args.push('--append-system-prompt', spec.systemPrompt);
+  // observe → faqat reja rejimi; worker/full → fayl tahrirlash ruxsat, xavfli buyruqlar taqiqlangan.
+  // MVP: 'full' ham xavfli amallarni bloklaydi; engine rad etilgan amallar uchun ApprovalRequest yuboradi (qayta ishga tushirmaydi).
+  args.push('--permission-mode', spec.permission === 'observe' ? 'plan' : 'acceptEdits');
+  if (spec.permission !== 'observe') args.push('--disallowedTools', DANGEROUS_BASH.map((p) => `Bash(${p}:*)`).join(','));
+  return args;
+}
+
+export function parseLine(line: string): RunEvent[] {
+  let j: any;
+  try { j = JSON.parse(line); } catch { return []; }
+  const out: RunEvent[] = [];
+  if (j.type === 'system' && j.subtype === 'init' && j.session_id) out.push({ kind: 'session', sessionId: j.session_id });
+  else if (j.type === 'assistant' && Array.isArray(j.message?.content)) {
+    for (const b of j.message.content) {
+      if (b.type === 'text' && b.text) out.push({ kind: 'text', text: b.text });
+      else if (b.type === 'tool_use') out.push({ kind: 'tool', name: b.name, input: b.input ?? {} });
+    }
+  } else if (j.type === 'result') {
+    const u = j.usage ?? {};
+    out.push({
+      kind: 'result', text: String(j.result ?? ''), isError: !!j.is_error || (j.subtype && j.subtype !== 'success'),
+      usage: { input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0 },
+      turns: j.num_turns ?? 0,
+      denials: (j.permission_denials ?? []).map((d: any) => ({ tool: d.tool_name, input: d.tool_input ?? {} })),
+    });
+  }
+  return out;
+}
+
+export function createClaudeRunner(bin = 'claude'): Runner {
+  return {
+    async *run(spec, signal) {
+      const child = spawn(bin, buildArgs(spec), { cwd: spec.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+      let stderr = ''; let spawnErr: Error | undefined; let gotResult = false;
+      child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
+      child.on('error', (e) => { spawnErr = e; });
+      const closed = new Promise<number | null>((res) => child.on('close', res));
+      const onAbort = () => child.kill('SIGTERM');
+      signal?.addEventListener('abort', onAbort);
+      try {
+        for await (const line of createInterface({ input: child.stdout })) {
+          for (const ev of parseLine(line)) { if (ev.kind === 'result') gotResult = true; yield ev; }
+        }
+        const code = await closed;
+        if (!gotResult) {
+          const msg = spawnErr?.message ?? (signal?.aborted ? 'to\'xtatildi' : `claude kod ${code}: ${stderr.trim()}`);
+          yield { kind: 'result', text: msg, isError: true, usage: { input: 0, output: 0, cacheRead: 0 }, turns: 0, denials: [] };
+        }
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+        if (child.exitCode === null) child.kill('SIGTERM');
+      }
+    },
+  };
+}

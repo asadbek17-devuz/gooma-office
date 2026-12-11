@@ -1,0 +1,8 @@
+{
+  "name": "@gooma/mobile",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@gooma/shared": "workspace:*", "@gooma/office": "workspace:*", "react": "^19", "react-dom": "^19" },
+  "devDependencies": { "vite": "^6", "@vitejs/plugin-react": "^5", "@types/react": "^19", "@types/react-dom": "^19" }
+}

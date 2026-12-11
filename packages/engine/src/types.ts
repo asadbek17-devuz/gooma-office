@@ -1,0 +1,22 @@
+import type { AgentInfo, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
+import type { Db } from '@gooma/db';
+import type { Runner } from './claude-runner.js';
+import type { Saver } from './saver.js';
+import type { Scheduler } from './scheduler.js';
+import type { Reports } from './reports.js';
+
+export interface AgentState { info: AgentInfo; busy: boolean; sessionId?: string; memoryOffset: number }
+
+export interface ProjectCtx {
+  project: Project;
+  db: Db;
+  runner: Runner;
+  saver: Saver;
+  agents: Map<string, AgentState>;
+  delayMs: number;
+  emit(e: OfficeEvent): void;
+  feed(who: string, text: string, color?: string): void;
+  askApproval(r: ApprovalRequest): Promise<boolean>;
+  scheduler: Scheduler;
+  reports: Reports;
+}
