@@ -8,7 +8,8 @@ import { Logo } from '../Logo';
 import { GithubClone } from '../GithubClone';
 import { Invitations } from '../Invitations';
 import { PHASES, fmtMin } from '../format';
-import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck, GitBranch, Mail } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck, GitBranch, Mail, MoreHorizontal, Trash2 } from 'lucide-react';
+import { DeleteConfirm, MissingBar } from '../ProjectDanger';
 
 const ST = { running: 'Ishlayapti', paused: 'Pauzada', done: 'Tugagan' } as const;
 interface Props {
@@ -20,9 +21,12 @@ interface Props {
   onToggle: (p: Project) => void; onRunAll: () => void; onPauseAll: () => void; onBack?: () => void; onAdmin?: () => void;
   /** GitHub'dan klonlangan loyiha tayyor bo'lganda. */
   onCloned?: (projectId: string) => void;
+  onDelete: (p: Project) => void; onRelocate: (p: Project) => void;
 }
 
-export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin, onCloned }: Props) {
+export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin, onCloned, onDelete, onRelocate }: Props) {
+  const [menu, setMenu] = useState<string | null>(null);
+  const [del, setDel] = useState<Project | null>(null);
   const [ghOpen, setGhOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false); const [invCount, setInvCount] = useState(0);
@@ -50,6 +54,7 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
             <UserMenu />
           </div>
         </header>
+        {del && <DeleteConfirm project={del} onCancel={() => setDel(null)} onConfirm={() => { onDelete(del); setDel(null); }} />}
         {ghOpen && <GithubClone onClose={() => setGhOpen(false)} onDone={(id) => { setGhOpen(false); onCloned?.(id); }} />}
         {invOpen && <Invitations onClose={() => setInvOpen(false)} onCount={setInvCount} onCloned={(id) => { setInvOpen(false); onCloned?.(id); }} />}
         {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
@@ -68,12 +73,18 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
         )}
         <div className="grid">
           {list.map((p) => {
-            const l = live[p.id]; const st = statusOf(p);
+            const l = live[p.id]; const st = statusOf(p); const miss = !!l?.missing;
             return (
-              <div className={'card proj' + (sel.has(p.id) ? ' sel' : '')} key={p.id}>
+              <div className={'card proj' + (sel.has(p.id) ? ' sel' : '') + (miss ? ' miss' : '')} key={p.id}>
                 <div className="rhead">
                   <label className="ih"><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} /><b>{p.name}</b></label>
-                  <span className={'pill ' + st}><i className="dot" />{ST[st]}</span>
+                  <div className="row" style={{ gap: 6 }}>
+                    {miss ? <span className="pill missing"><i className="dot" />Papka topilmadi</span> : <span className={'pill ' + st}><i className="dot" />{ST[st]}</span>}
+                    <div className="cardmenu">
+                      <button className="btn" aria-label="Loyiha menyusi" onClick={() => setMenu(menu === p.id ? null : p.id)}><MoreHorizontal size={16} /></button>
+                      {menu === p.id && <div className="menupop"><button className="btn danger" onClick={() => { setMenu(null); setDel(p); }}><Trash2 size={16} />Loyihani o‘chirish</button></div>}
+                    </div>
+                  </div>
                 </div>
                 <div className="tiny muted mono ih"><FolderOpen size={14} />{p.path}</div>
                 <div className="rhead tiny"><span>{PHASES.find(([id]) => id === l?.phase)?.[1] ?? '—'}</span><b>{Math.round(l?.progress ?? 0)}%</b></div>
@@ -81,9 +92,10 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
                 <div className="rhead tiny muted"><span>~{fmtMin(l?.remainingMin ?? 0)} qoldi</span><span>Agentlar: {l?.activeAgents ?? 0}/{l?.totalAgents ?? 0}</span></div>
                 <div className="tiny muted last">{l?.lastActivity ?? 'Faollik hali yo‘q'}</div>
                 {(l?.needsUser ?? 0) > 0 && <span className="needbadge"><MessageCircleQuestion size={14} />PM javob kutyapti ({l!.needsUser})</span>}
+                {miss && <MissingBar onRelocate={() => onRelocate(p)} onDelete={() => setDel(p)} />}
                 <div className="row">
                   <button className="btn primary" onClick={() => onOpen(p)}>{openIds.includes(p.id) ? 'Ofisga o‘tish' : 'Ofisga kirish'}<ArrowRight size={16} /></button>
-                  {st !== 'done' && <button className="btn" onClick={() => onToggle(p)}>{st === 'paused' ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>}
+                  {st !== 'done' && !miss && <button className="btn" onClick={() => onToggle(p)}>{st === 'paused' ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>}
                 </div>
               </div>
             );

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir as fsMkdir, readFile } from 'node:fs/promises';
+import { assertRoot, mkdir, RootMissingError } from './rootguard.js';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { RoleId } from '@gooma/shared';
@@ -19,8 +20,11 @@ export const git = (cwd: string, ...args: string[]) => exec('git', [...idArgs(cw
 /** Worktree'da ishlaydigan (kod yozuvchi) rollar. */
 export const WORKTREE_ROLES: RoleId[] = ['frontend', 'backend', 'mobile', 'designer'];
 
-export async function ensureRepo(path: string): Promise<void> {
-  await mkdir(path, { recursive: true });
+/** Mavjud loyiha uchun papka bo'lishi shart (qayta yaratilmaydi). `create` faqat loyiha yaratish/klonlashda. */
+export async function ensureRepo(path: string, create = false): Promise<void> {
+  if (create) await fsMkdir(path, { recursive: true });
+  else if (!existsSync(path)) throw new RootMissingError(path);
+  else assertRoot(path);
   if (!existsSync(join(path, '.git'))) await git(path, 'init', '-q');
   try { await git(path, 'rev-parse', '--verify', 'HEAD'); }
   catch { await git(path, 'add', '-A'); await git(path, 'commit', '-q', '--allow-empty', '-m', 'gooma: boshlang\'ich holat'); }
@@ -30,6 +34,7 @@ export async function ensureRepo(path: string): Promise<void> {
 }
 
 export async function ensureWorktree(projectPath: string, agentId: string): Promise<string> {
+  assertRoot(projectPath); if (!existsSync(projectPath)) throw new RootMissingError(projectPath);
   const dir = join(projectPath, '.gooma', 'worktrees', agentId);
   if (existsSync(dir)) return dir;
   await mkdir(join(projectPath, '.gooma', 'worktrees'), { recursive: true });
@@ -54,6 +59,7 @@ export async function mergeBranches(projectPath: string, branches: string[]): Pr
 
 /** Agent ishini o'z branchida commit qiladi. O'zgarish bo'lmasa false. */
 export async function commitWorktree(dir: string, message: string): Promise<boolean> {
+  assertRoot(dir); if (!existsSync(dir)) throw new RootMissingError(dir);
   await git(dir, 'add', '-A');
   const { stdout } = await git(dir, 'status', '--porcelain');
   if (!stdout.trim()) return false;
@@ -73,6 +79,7 @@ export function withProjectLock<T>(projectPath: string, fn: () => Promise<T>): P
 }
 export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string }> {
   return withProjectLock(projectPath, async () => {
+    assertRoot(projectPath); if (!existsSync(projectPath)) throw new RootMissingError(projectPath);
     await git(projectPath, 'add', '-A');
     const { stdout } = await git(projectPath, 'status', '--porcelain');
     if (stdout.trim()) await git(projectPath, 'commit', '-q', '-m', 'gooma: hujjatlar yangilandi');
@@ -83,6 +90,7 @@ export function mergeAgentBranch(projectPath: string, branch: string): Promise<{
 
 /** Worktree'ni asosiy branchdagi so'nggi holatga yangilaydi (boshqa agentlar ishi ko'rinsin). */
 export async function syncWorktree(dir: string, mainBranch: string): Promise<void> {
+  assertRoot(dir); if (!existsSync(dir)) throw new RootMissingError(dir);
   try { await git(dir, 'merge', '--no-edit', '-q', mainBranch); } catch { await git(dir, 'merge', '--abort').catch(() => {}); }
 }
 

@@ -1,17 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EngineCommand, OfficeEvent, Project } from '@gooma/shared';
-// Yagona kriptografiya manbasi: server bilan bir xil modul (crypto.subtle kerak emas — iOS http:// da ishlaydi)
-import { Channel, authProof, b64, deriveKeys, fromHex, randomBytes, unb64, SECRET_BYTES } from '../../../packages/remote/src/crypto';
-
 import { Capacitor } from '@capacitor/core';
+import { Link, type ConnState } from './link';
+import { ACTIVE_KEY, loadComputers, removeComputer, renameComputer, saveComputers, upsert, type Computer } from './computers';
 
-const KEY = 'gooma.secret';
-const HOST_KEY = 'gooma.host';
-/** APK ichida (Capacitor) fayllar mahalliy; kompyuter manzili juftlashda saqlanadi. Brauzerda — sahifa servisi hosti. */
+export type { ConnState } from './link';
 const NATIVE = Capacitor.isNativePlatform();
-const getHost = () => (NATIVE ? localStorage.getItem(HOST_KEY) : location.host);
+/** Demo rejimi (?mock=office): haqiqiy ulanishsiz barcha ekranlarni ko'rsatish uchun. */
+export const MOCK_OFFICE = typeof location !== 'undefined' && /[?&]mock=office/.test(location.search);
 
-/** Juftlash havolasini (http://192.168.1.5:8787/#t=...) tahlil qiladi. */
+/** Juftlash havolasini (http://192.168.1.5:47321/#t=...) tahlil qiladi. */
 export function parsePairing(input: string): { host: string; secret: string } | null {
   const s = input.trim();
   const t = s.match(/[#&?]t=([0-9a-f]{64})/i);
@@ -21,86 +19,81 @@ export function parsePairing(input: string): { host: string; secret: string } | 
     return u.host ? { host: u.host, secret: t[1].toLowerCase() } : null;
   } catch { return null; }
 }
-let pending: string | null = null; // juftlashdan kelgan, hali tasdiqlanmagan sir (localStorage'ga yozilmaydi)
 
-/** URL hash'dagi sirni o'qiydi (serverga yuborilmaydi) va manzil satridan olib tashlaydi. */
-function readSecret(): string | null {
-  const m = location.hash.match(/t=([0-9a-f]{64})/i);
-  if (!NATIVE && m) { pending = m[1].toLowerCase(); history.replaceState(null, '', location.pathname); }
-  return pending ?? localStorage.getItem(KEY);
-}
-export function forgetDevice() { pending = null; localStorage.removeItem(KEY); }
+export type CInfo = { state: ConnState; failed: number; error: string | null; projects: Project[]; rotated?: boolean };
+const blank: CInfo = { state: 'connecting', failed: 0, error: null, projects: [] };
 
-export function useRemote(onEvent: (e: OfficeEvent) => void, onReady: (hist: OfficeEvent[]) => void) {
-  const [online, setOnline] = useState(false);
-  const [secure, setSecure] = useState(false);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [rev, setRev] = useState(0);
-  const [unpaired, setUnpaired] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
-  const chRef = useRef<Channel | null>(null);
-  const stopRef = useRef<() => void>(() => {});
-  const cb = useRef({ onEvent, onReady });
-  cb.current = { onEvent, onReady };
+/** Barcha juftlangan kompyuterlarga bir vaqtda ulanadi (har biriga bitta ulanish). */
+export function useRemotes(onEvent: (cid: string, e: OfficeEvent) => void, onReady: (cid: string, hist: OfficeEvent[]) => void) {
+  const [computers, setComputers] = useState<Computer[]>(() => (MOCK_OFFICE ? [] : loadComputers(localStorage, NATIVE ? null : location.host)));
+  const [pending, setPending] = useState<Computer | null>(null);
+  const [info, setInfo] = useState<Record<string, CInfo>>({});
+  const [pairError, setPairError] = useState<string | null>(null);
+  const links = useRef(new Map<string, { sig: string; link: Link }>());
+  const cb = useRef({ onEvent, onReady }); cb.current = { onEvent, onReady };
+
+  // PWA: sahifa hash'idagi sir (QR dan kelgan) — muvaffaqiyatli qo'l siqishdan keyingina saqlanadi
+  useEffect(() => {
+    if (NATIVE || MOCK_OFFICE) return;
+    const m = location.hash.match(/t=([0-9a-f]{64})/i);
+    if (m) { setPending({ id: `p-${Date.now()}`, label: location.host, host: location.host, secret: m[1].toLowerCase() }); history.replaceState(null, '', location.pathname); }
+  }, []);
+
+  const all = useMemo(() => {
+    if (!pending) return computers;
+    const i = computers.findIndex((c) => c.host === pending.host);
+    return i < 0 ? [...computers, pending] : computers.map((c, j) => (j === i ? { ...c, secret: pending.secret } : c));
+  }, [computers, pending]);
+
+  const patch = useCallback((id: string, p: Partial<CInfo>) => setInfo((m) => ({ ...m, [id]: { ...(m[id] ?? blank), ...p } })), []);
+  const persist = useCallback((fn: (l: Computer[]) => Computer[]) => setComputers((l) => { const n = fn(l); saveComputers(localStorage, n); return n; }), []);
 
   useEffect(() => {
-    const hex = readSecret();
-    const secret = hex ? fromHex(hex) : null;
-    if (!secret || secret.length !== SECRET_BYTES || !getHost()) { setUnpaired(true); if (!NATIVE) setError('Qurilma juftlanmagan. Kompyuterdagi QR kodni skanerlang.'); return; }
-    setUnpaired(false);
-    let stop = false, tries = 0, timer: ReturnType<typeof setTimeout>;
-    const connect = () => {
-      const ws = new WebSocket(`${!NATIVE && location.protocol === 'https:' ? 'wss' : 'ws'}://${getHost()}/ws`);
-      wsRef.current = ws;
-      let ch: Channel | null = null, sn: Uint8Array | null = null;
-      ws.onmessage = (m) => {
-        const data = String(m.data);
-        if (!ch) {
-          try {
-            const d = JSON.parse(data);
-            if (d.t !== 'challenge' || sn) throw new Error('bad');
-            sn = unb64(d.n);
-            const cn = randomBytes(32);
-            const k = deriveKeys(secret, sn, cn);
-            ch = new Channel(k.c2s, k.s2c);
-            ws.send(JSON.stringify({ t: 'auth', cn: b64(cn), proof: b64(authProof(secret, sn, cn)) }));
-          } catch { ws.close(); }
-          return;
-        }
-        const d = ch.open(data) as { t?: string; [k: string]: any } | null;
-        if (!d || typeof d !== 'object') { ws.close(); return; } // buzilgan yoki takror kadr
-        if (d.t === 'ready') {
-          chRef.current = ch; tries = 0; setOnline(true); setSecure(true); setError(null); setProjects(d.projects);
-          localStorage.setItem(KEY, hex!); pending = null; // faqat muvaffaqiyatli juftlashdan keyin saqlanadi
-          cb.current.onReady(d.history);
-        }
-        else if (d.t === 'projects') setProjects(d.projects);
-        else if (d.t === 'event') cb.current.onEvent(d.event);
-        else if (d.t === 'error') setError(d.message);
-      };
-      ws.onclose = (ev) => {
-        chRef.current = null; setOnline(false); setSecure(false);
-        if (stop) return;
-        if (ev.code === 4401) { setError('Juftlash kaliti noto‘g‘ri. QR kodni qayta skanerlang.'); forgetDevice(); setUnpaired(true); return; }
-        timer = setTimeout(connect, Math.min(15000, 500 * 2 ** tries++));
-      };
-    };
-    connect();
-    stopRef.current = () => { stop = true; clearTimeout(timer); wsRef.current?.close(); };
-    return () => stopRef.current();
-  }, [rev]);
+    if (MOCK_OFFICE) return;
+    const want = new Map(all.map((c) => [c.id, c]));
+    for (const [id, e] of links.current) { const c = want.get(id); if (!c || e.sig !== `${c.host}|${c.secret}`) { e.link.stop(); links.current.delete(id); } }
+    for (const c of all) {
+      if (links.current.has(c.id)) continue;
+      const link = new Link(c, {
+        onState: (state, failed, error) => patch(c.id, { state, failed, error, rotated: error === 'Kompyuter kalitni yangiladi — QR ni qayta skanerlang.' }),
+        onReady: (projects, hist, name) => {
+          patch(c.id, { projects }); cb.current.onReady(c.id, hist);
+          persist((l) => upsert(l, { id: c.id, host: c.host, secret: c.secret, label: name, lastSeen: Date.now() }));
+          setPending((p) => (p && p.host === c.host ? null : p));
+        },
+        onProjects: (projects) => patch(c.id, { projects }),
+        onEvent: (e) => cb.current.onEvent(c.id, e),
+        onRejected: () => { if (c.id.startsWith('p-')) { setPending(null); setPairError('Havola eskirgan yoki noto‘g‘ri. Kompyuterdagi yangi QR kodni skanerlang.'); } },
+        onClosedOnline: () => persist((l) => l.map((x) => (x.id === c.id ? { ...x, lastSeen: Date.now() } : x))),
+      }, !NATIVE && location.protocol === 'https:' && c.host === location.host);
+      links.current.set(c.id, { sig: `${c.host}|${c.secret}`, link });
+      link.start();
+    }
+  }, [all, patch, persist]);
 
-  /** Havola bo'yicha juftlash: host darhol saqlanadi, sir esa faqat muvaffaqiyatli qo'l siqishdan keyin. */
-  const pair = (input: string) => {
+  // Wi‑Fi qaytganda yoki ilova ochilganda darhol qayta ulanish
+  useEffect(() => {
+    if (MOCK_OFFICE) return;
+    const kick = () => { if (!document.hidden) links.current.forEach((e) => e.link.kick()); };
+    window.addEventListener('online', kick); document.addEventListener('visibilitychange', kick); window.addEventListener('pageshow', kick);
+    return () => { window.removeEventListener('online', kick); document.removeEventListener('visibilitychange', kick); window.removeEventListener('pageshow', kick); };
+  }, []);
+  useEffect(() => () => { links.current.forEach((e) => e.link.stop()); links.current.clear(); }, []);
+
+  /** Havola bo'yicha juftlash (har qanday kompyuter, bitta ilova ichida). */
+  const pair = (input: string): boolean => {
     const p = parsePairing(input);
-    if (!p) { setError('Havola noto‘g‘ri. Kompyuterdagi juftlash havolasini kiriting.'); return false; }
-    localStorage.setItem(HOST_KEY, p.host); pending = p.secret; setError(null); setRev((r) => r + 1); return true;
+    if (!p) { setPairError('Havola noto‘g‘ri. Kompyuterdagi juftlash havolasini kiriting.'); return false; }
+    setPairError(null);
+    const ex = computers.find((c) => c.host === p.host);
+    setPending({ id: ex?.id ?? `p-${Date.now()}`, label: ex?.label ?? p.host, host: p.host, secret: p.secret });
+    return true;
   };
-  const send = (cmd: EngineCommand) => {
-    const ws = wsRef.current, ch = chRef.current;
-    if (ws?.readyState === 1 && ch) ws.send(ch.seal({ t: 'cmd', cmd }));
-  };
-  const forget = () => { stopRef.current(); forgetDevice(); setOnline(false); setSecure(false); setProjects([]); setError('Ulanish o‘chirildi. QR kodni qayta skanerlang.'); setUnpaired(true); };
-  return { online, secure, projects, error, send, forget, pair, unpaired };
+  const send = (cid: string, cmd: EngineCommand) => { links.current.get(cid)?.link.send(cmd); };
+  const retry = (cid?: string) => links.current.forEach((e, id) => { if (!cid || id === cid) { e.link.kick(); } });
+  const rename = (id: string, label: string) => persist((l) => renameComputer(l, id, label));
+  const remove = (id: string) => { links.current.get(id)?.link.stop(); links.current.delete(id); persist((l) => removeComputer(l, id)); setInfo((m) => { const n = { ...m }; delete n[id]; return n; }); localStorage.removeItem(ACTIVE_KEY); };
+  const mock = (list: Computer[], inf: Record<string, CInfo>) => { setComputers(list); setInfo(inf); };
+
+  return { computers: all, info, pair, pairError, setPairError, send, retry, rename, remove, mock };
 }

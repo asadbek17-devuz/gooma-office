@@ -1,163 +1,127 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, Send, Monitor, Sparkles, Check, Lock, Settings, X } from 'lucide-react';
+import { ChevronRight, MessageCircleQuestion, Bot, Pause } from 'lucide-react';
 import { createOffice, type OfficeHandle } from '@gooma/office';
-import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PlanProposal, type PmChoice, type PmReport, type ClaudeLimits, type ProjectProgress } from '@gooma/shared';
-import { Capacitor } from '@capacitor/core';
-import { useRemote } from './connection';
+import type { AgentInfo, ClaudeLimits, OfficeEvent, PlanProposal, PmChoice, PmReport, ProjectProgress } from '@gooma/shared';
+import { MOCK_OFFICE, useRemotes } from './connection';
+import { MOCK_COMPUTERS, MOCK_EVENTS, MOCK_INFO } from './mockOffice';
 import { Logo } from './Logo';
 import { PairScreen } from './PairScreen';
-import { ArchSheet } from './ArchSheet';
-import { PlanCard } from './PlanCard';
+import { Bar, fmtMin } from './ui';
+import { AddComputer, ComputerHeader } from './Computers';
+import { ProjectScreen, type Feed, type Tab } from './Project';
 
-type Feed = { at: string; who: string; text: string; color?: string };
-const PHASE: Record<string, string> = { planning: 'Rejalash', architecture: 'Arxitektura', awaiting_approval: 'Tasdiq kutilmoqda', building: 'Qurilish', testing: 'Test', done: 'Tayyor' };
+export const PHASE: Record<string, string> = { planning: 'Rejalashtirilmoqda', architecture: 'Arxitektura', awaiting_approval: 'Tasdiq kutilmoqda', building: 'Qurilmoqda', testing: 'Sinovdan o‘tkazilmoqda', done: 'Tayyor' };
+const MOCK_SCREEN = (MOCK_OFFICE && /[?&]screen=(\w+)/.exec(location.search)?.[1]) || 'home';
+type By<T> = Record<string, T | undefined>;
+type CFeed = Feed & { cid: string };
+const K = (cid: string, id: string) => `${cid}|${id}`;
+const ACTIVE = ['working', 'thinking', 'testing', 'reviewing', 'reading'];
 
 export function App() {
-  const [pid, setPid] = useState<string | null>(null);
-  const [feed, setFeed] = useState<Feed[]>([]);
-  const [report, setReport] = useState<PmReport | null>(null);
-  const [choice, setChoice] = useState<PmChoice | null>(null);
-  const [progress, setProgress] = useState<ProjectProgress | null>(null);
+  const [sel, setSel] = useState<{ cid: string; id: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState<Tab>('chat');
+  const [feed, setFeed] = useState<CFeed[]>([]);
+  const [reports, setReports] = useState<By<PmReport>>({});
+  const [choices, setChoices] = useState<By<PmChoice>>({});
+  const [progresses, setProgresses] = useState<By<ProjectProgress>>({});
+  const [proposals, setProposals] = useState<By<PlanProposal>>({});
+  const [busyBy, setBusyBy] = useState<By<boolean>>({});
   const [logs, setLogs] = useState<Record<string, string[]>>({});
-  const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
-  const [sel, setSel] = useState<string | null>(null);
-  const [text, setText] = useState('');
-  const [custom, setCustom] = useState('');
-  const [limits, setLimits] = useState<ClaudeLimits | null>(null);
-  const [settings, setSettings] = useState(false);
-  const [arch, setArch] = useState(false);
-  const [proposal, setProposal] = useState<PlanProposal | null>(null);
-  const [planBusy, setPlanBusy] = useState(false);
+  const [agents, setAgents] = useState<Record<string, AgentInfo & { cid: string }>>({});
+  const [limits, setLimits] = useState<By<ClaudeLimits>>({});
   const office = useRef<OfficeHandle | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const pidRef = useRef<string | null>(null);
-  pidRef.current = pid;
+  const stageCid = useRef<string | null>(null);
+  const evlog = useRef<{ cid: string; e: OfficeEvent }[]>([]);
+  function put<T>(set: React.Dispatch<React.SetStateAction<By<T>>>, key: string, v: T | undefined) { set((m) => ({ ...m, [key]: v })); }
 
-  const apply = useCallback((e: OfficeEvent) => {
-    office.current?.dispatch(e);
+  const apply = useCallback((cid: string, e: OfficeEvent) => {
+    evlog.current.push({ cid, e }); if (evlog.current.length > 2500) evlog.current.splice(0, 500);
+    if (stageCid.current === cid) office.current?.dispatch(e);
     switch (e.type) {
-      case 'limits': setLimits(e.limits); break;
-      case 'feed': setFeed((f) => [...f.slice(-80), e]); break;
-      case 'report': if (!pidRef.current || e.report.projectId === pidRef.current) setReport(e.report); break;
-      case 'pm.options': if (!pidRef.current || e.projectId === pidRef.current) setChoice(e.choice); break;
-      case 'plan.proposal': if (!pidRef.current || e.projectId === pidRef.current) { const { type: _t, projectId: _p, ...pr } = e; setProposal(pr); setPlanBusy(false); } break;
-      case 'plan.resolved': if (!pidRef.current || e.projectId === pidRef.current) { if (e.outcome === 'revising') setPlanBusy(true); else { setProposal(null); setPlanBusy(false); } } break;
-      case 'progress': if (!pidRef.current || e.progress.projectId === pidRef.current) setProgress(e.progress); break;
-      case 'agent.spawned': setAgents((a) => ({ ...a, [e.agent.id]: e.agent })); break;
-      case 'agent.removed': setAgents((a) => { const n = { ...a }; delete n[e.agentId]; return n; }); break;
-      case 'agent.log': setLogs((l) => ({ ...l, [e.agentId]: [...(l[e.agentId] ?? []).slice(-7), e.text] })); break;
+      case 'limits': put(setLimits, cid, e.limits); break;
+      case 'feed': setFeed((f) => [...f.slice(-120), { ...e, cid }]); break;
+      case 'report': put(setReports, K(cid, e.report.projectId), e.report); break;
+      case 'pm.options': put(setChoices, K(cid, e.projectId), e.choice); break;
+      case 'plan.proposal': { const { type: _t, projectId, ...pr } = e; put(setProposals, K(cid, projectId), pr); put<boolean>(setBusyBy, K(cid, projectId), false); break; }
+      case 'plan.resolved': if (e.outcome === 'revising') put<boolean>(setBusyBy, K(cid, e.projectId), true); else { put(setProposals, K(cid, e.projectId), undefined); put<boolean>(setBusyBy, K(cid, e.projectId), false); } break;
+      case 'progress': put(setProgresses, K(cid, e.progress.projectId), e.progress); break;
+      case 'agent.spawned': setAgents((a) => ({ ...a, [K(cid, e.agent.id)]: { ...e.agent, cid } })); break;
+      case 'agent.status': setAgents((a) => (a[K(cid, e.agentId)] ? { ...a, [K(cid, e.agentId)]: { ...a[K(cid, e.agentId)], status: e.status, bubble: e.bubble ?? a[K(cid, e.agentId)].bubble } } : a)); break;
+      case 'agent.removed': setAgents((a) => { const n = { ...a }; delete n[K(cid, e.agentId)]; return n; }); break;
+      case 'agent.log': setLogs((l) => ({ ...l, [K(cid, e.agentId)]: [...(l[K(cid, e.agentId)] ?? []).slice(-7), e.text] })); break;
     }
   }, []);
-  const buffer = useRef<OfficeEvent[]>([]);
-  const onEvent = useCallback((e: OfficeEvent) => { if (office.current) apply(e); else buffer.current.push(e); }, [apply]);
-  const onReady = useCallback((h: OfficeEvent[]) => { for (const e of h) onEvent(e); }, [onEvent]);
-  const { online, secure, projects, error, send, forget, pair, unpaired } = useRemote(onEvent, onReady);
+  const onReady = useCallback((cid: string, h: OfficeEvent[]) => { for (const e of h) apply(cid, e); }, [apply]);
+  const r = useRemotes(apply, onReady);
+  const { computers, info } = r;
 
-  useEffect(() => { if (!pid && projects.length) setPid(projects[0].id); }, [projects, pid]);
+  // Demo rejim: ikkita soxta kompyuter va hodisalar
   useEffect(() => {
+    if (!MOCK_OFFICE) return;
+    if (MOCK_SCREEN === 'pair') return;
+    r.mock(MOCK_COMPUTERS, MOCK_INFO);
+    MOCK_EVENTS.forEach(([cid, e]) => apply(cid, e));
+    if (['chat', 'progress', 'plan', 'control'].includes(MOCK_SCREEN)) { setSel({ cid: 'c1', id: 'p1' }); setTab(MOCK_SCREEN as Tab); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Ofis sahnasi faqat "Batafsil" ochilganda yaratiladi; shu kompyuterning oldingi hodisalari qayta o'ynatiladi. */
+  const mountStage = useCallback((cid: string, el: HTMLDivElement, onAgent: (id: string) => void) => {
     let h: OfficeHandle | undefined, dead = false;
-    createOffice(box.current!).then((o) => {
-      if (dead) { o.destroy(); return; }
-      h = o; office.current = o;
-      o.onAgentClick((id) => setSel(id));
-      const b = buffer.current; buffer.current = []; b.forEach(apply);
-    });
-    return () => { dead = true; office.current = null; h?.destroy(); };
-  }, [apply]);
+    createOffice(el).then((o) => { if (dead) { o.destroy(); return; } h = o; office.current = o; stageCid.current = cid; o.onAgentClick(onAgent); evlog.current.forEach((x) => { if (x.cid === cid) o.dispatch(x.e); }); }).catch(() => {});
+    return () => { dead = true; office.current = null; stageCid.current = null; h?.destroy(); };
+  }, []);
 
-  const project = projects.find((p) => p.id === pid);
-  const paused = project?.status === 'paused';
-  const toggle = () => { if (!pid) return; send({ type: paused ? 'project.resume' : 'project.pause', projectId: pid }); };
-  const prompt = () => { if (!pid || !text.trim()) return; send({ type: 'user.prompt', projectId: pid, text: text.trim() }); setFeed((f) => [...f, { at: new Date().toISOString(), who: 'Siz', text: text.trim() }]); setText(''); };
-  const choose = (optionId?: string, c?: string) => { if (!pid || !choice) return; send({ type: 'pm.choose', projectId: pid, choiceId: choice.id, optionId, custom: c }); setChoice(null); setCustom(''); };
-  const selLog = useMemo(() => (sel ? logs[sel] ?? [] : []), [sel, logs]);
+  const doPair = (input: string) => { const ok = r.pair(input); if (ok) setAdding(false); return ok; };
+  const workingOf = (cid: string) => Object.values(agents).filter((a) => a.cid === cid && a.role !== 'pm' && ACTIVE.includes(a.status)).length;
+  const pendingOf = (k: string) => (choices[k] ? 1 : 0) + (proposals[k] ? 1 : 0) + (reports[k]?.needsFromUser.length ?? 0);
 
-  if (unpaired && Capacitor.isNativePlatform()) return <PairScreen onPair={pair} error={error} />;
+  if (computers.length === 0 || adding) return <PairScreen onPair={doPair} error={r.pairError} onBack={computers.length ? () => setAdding(false) : undefined} />;
+
+  const comp = sel && computers.find((c) => c.id === sel.cid);
+  const project = comp && info[comp.id]?.projects.find((p) => p.id === sel!.id);
+  if (comp && project && sel) {
+    const k = K(sel.cid, sel.id); const ci = info[comp.id];
+    const myAgents: Record<string, AgentInfo> = {}, myLogs: Record<string, string[]> = {};
+    for (const a of Object.values(agents)) if (a.cid === comp.id) { myAgents[a.id] = a; myLogs[a.id] = logs[K(comp.id, a.id)] ?? []; }
+    return (
+      <ProjectScreen project={project} tab={tab} setTab={setTab} onBack={() => setSel(null)}
+        conn={{ state: ci.state, host: comp.label, error: ci.error, retry: () => r.retry(comp.id), secure: ci.state === 'online', online: ci.state === 'online' }}
+        feed={feed.filter((f) => f.cid === comp.id)} setFeed={((fn: React.SetStateAction<Feed[]>) => setFeed((all) => {
+          const mine = all.filter((f) => f.cid === comp.id); const rest = all.filter((f) => f.cid !== comp.id);
+          const next = typeof fn === 'function' ? fn(mine) : fn; return [...rest, ...next.map((f) => ({ ...f, cid: comp.id }))];
+        })) as React.Dispatch<React.SetStateAction<Feed[]>>}
+        report={reports[k]} choice={choices[k]} clearChoice={() => put(setChoices, k, undefined)}
+        progress={progresses[k]} proposal={proposals[k]} planBusy={!!busyBy[k]} agents={myAgents} logs={myLogs} limits={limits[comp.id] ?? null}
+        send={(c) => r.send(comp.id, c)} forget={() => { r.remove(comp.id); setSel(null); }} mountStage={(el, onAgent) => mountStage(comp.id, el, onAgent)} pending={pendingOf(k)} />
+    );
+  }
   return (
-    <div className="app">
-      <header>
-        <Logo />
-        <div className={`status ${online ? 'on' : 'off'}`}><Monitor size={14} />{online ? 'Kompyuter ulangan' : 'Ulanmagan'}</div>
-        {limits?.fiveHour && <div className="status on" title="Claude limiti">Limit: {Math.max(0, Math.round((1 - limits.fiveHour.utilization) * 100))}% qoldi</div>}
-        {secure && <div className="secure"><Lock size={13} />Shifrlangan ulanish</div>}
-        <button className="icon gear" aria-label="Sozlamalar" onClick={() => setSettings(true)}><Settings size={16} /></button>
-      </header>
-      {settings && (
-        <div className="modal" onClick={() => setSettings(false)}>
-          <div className="panel" onClick={(e) => e.stopPropagation()}>
-            <div className="between"><h3>Sozlamalar</h3><button className="icon" aria-label="Yopish" onClick={() => setSettings(false)}><X size={16} /></button></div>
-            <p className="dim">{secure ? 'Ulanish uchdan-uchga shifrlangan.' : 'Hozir ulanmagan.'}</p>
-            <button className="danger" onClick={() => { if (confirm('Bu qurilma kompyuterdan uziladi. Davom etasizmi?')) { forget(); setSettings(false); } }}>Ulanishni o‘chirish</button>
-          </div>
-        </div>
-      )}
-      {arch && progress && <ArchSheet progress={progress} name={project?.name ?? ''} onClose={() => setArch(false)} />}
-      {error && <div className="err">{error}</div>}
-      <div className="chips">
-        {projects.map((p) => <button key={p.id} className={p.id === pid ? 'chip on' : 'chip'} onClick={() => { setPid(p.id); setProgress(null); setChoice(null); setProposal(null); setPlanBusy(false); setReport(null); }}>{p.name}</button>)}
-        {pid && <button className="chip ctl" onClick={toggle}>{paused ? <><Play size={14} />Davom</> : <><Pause size={14} />Pauza</>}</button>}
-      </div>
-
-      {report && (
-        <section className="card orange">
-          <h3><Sparkles size={15} />PM hisoboti</h3>
-          <ul>{report.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
-          {report.needsFromUser.length > 0 && <><b>Sizdan kerak:</b><ul>{report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
-        </section>
-      )}
-
-      {proposal && pid && <PlanCard proposal={proposal} busy={planBusy}
-        onApprove={(stack) => send({ type: 'plan.approve', projectId: pid, stack })}
-        onRevise={(t) => send({ type: 'plan.revise', projectId: pid, text: t })}
-        onCancel={() => send({ type: 'plan.cancel', projectId: pid })} />}
-
-      {choice && (
-        <section className="card">
-          <h3>{choice.question}</h3>
-          {choice.options.map((o) => (
-            <button key={o.id} className="opt" onClick={() => choose(o.id)}>
-              <div><b>{o.title}</b>{o.recommended && <span className="tag">Tavsiya</span>}</div>
-              <small>{o.detail}</small>
-            </button>
-          ))}
-          <p className="advice">{choice.advice}</p>
-          {choice.allowCustom && (
-            <div className="row"><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Boshqa javob..." />
-              <button className="icon" disabled={!custom.trim()} onClick={() => choose(undefined, custom.trim())}><Check size={18} /></button></div>
-          )}
-        </section>
-      )}
-
-      {progress && (
-        <section className="card">
-          <div className="between"><h3>{PHASE[progress.phase] ?? progress.phase}</h3><b className="pct">{Math.round(progress.progress)}%</b></div>
-          <div className="bar"><i style={{ width: `${progress.progress}%` }} /></div>
-          <small>Sarflandi {progress.spentMin} daq · Qoldi ~{progress.remainingMin} daq</small>
-          {progress.modules.length > 0 && <button className="chip" style={{ marginTop: 8 }} onClick={() => setArch(true)}>Arxitektura</button>}
-          <div className="mods">{progress.modules.map((m) => (
-            <div key={m.id} className="mod"><div className="between"><span>{m.name}</span><small>{m.progress}%</small></div><div className="bar thin"><i style={{ width: `${m.progress}%` }} /></div></div>
-          ))}</div>
-        </section>
-      )}
-
-      <section className="office">
-        <div ref={box} className="stage" />
-        {sel && (
-          <div className="sheet" onClick={() => setSel(null)}>
-            <b>{agents[sel]?.name ?? sel}</b>
-            {selLog.length ? selLog.map((l, i) => <div key={i}>{l}</div>) : <div className="dim">Hozircha yozuv yo‘q</div>}
-          </div>
-        )}
-      </section>
-
-      <section className="chat">
-        {feed.slice(-30).map((f, i) => <div key={i} className="msg"><b style={{ color: f.color ?? '#FF5A1F' }}>{f.who}</b> {f.text}</div>)}
-      </section>
-
-      <form className="input" onSubmit={(e) => { e.preventDefault(); prompt(); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="PM ga yozing..." enterKeyHint="send" />
-        <button className="icon" disabled={!text.trim() || !online}><Send size={18} /></button>
-      </form>
+    <div className="screen">
+      <header className="top"><Logo /></header>
+      <h1 className="h1">Barcha loyihalar</h1>
+      {computers.map((c) => {
+        const ci = info[c.id] ?? { state: 'connecting' as const, failed: 0, error: null, projects: [] };
+        return (
+          <section key={c.id} className="csec">
+            <ComputerHeader c={c} info={ci} onRetry={() => r.retry(c.id)} onRename={(l) => r.rename(c.id, l)} onRemove={() => r.remove(c.id)} />
+            {ci.state === 'online' && ci.projects.length === 0 && <div className="card empty"><Bot size={36} /><b>Hozircha loyiha yo‘q</b><span>Kompyuterdagi gooma’da loyiha yarating — u shu yerda ko‘rinadi.</span></div>}
+            {ci.projects.map((p) => {
+              const k = K(c.id, p.id); const pr = progresses[k]; const pend = pendingOf(k); const paused = p.status === 'paused'; const w = workingOf(c.id);
+              return (
+                <button key={k} className="pcard" onClick={() => { setSel({ cid: c.id, id: p.id }); setTab(proposals[k] ? 'plan' : 'chat'); }}>
+                  <div className="between"><b className="pname">{p.name}</b><ChevronRight size={24} className="dim" /></div>
+                  <div className="phase">{paused ? <><Pause size={16} />Pauzada</> : pr ? PHASE[pr.phase] ?? pr.phase : 'Ma’lumot kutilmoqda…'}</div>
+                  {pr && <><div className="big-pct">{Math.round(pr.progress)}<small>%</small></div><Bar pct={pr.progress} />
+                    <div className="meta"><span>{pr.phase === 'done' ? 'Tayyor' : `~${fmtMin(pr.remainingMin)} qoldi`}</span>{!paused && w > 0 && <span><Bot size={16} />{w} ta agent ishlayapti</span>}</div></>}
+                  {pend > 0 && <div className="badge"><MessageCircleQuestion size={18} />PM javob kutyapti ({pend})</div>}
+                </button>
+              );
+            })}
+          </section>
+        );
+      })}
+      <AddComputer onClick={() => setAdding(true)} />
     </div>
   );
 }

@@ -105,7 +105,7 @@ function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: st
   return (
     <form className="cloud stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <h2><KeyRound size={18} style={{ verticalAlign: -3 }} /> {first ? 'Bulutni sozlash' : 'Sozlamalar'}</h2>
-      <p className="dim" style={{ margin: 0, fontSize: 13 }}>Bu bo‘lim kompyuterga ulanmasdan, to‘g‘ridan-to‘g‘ri GitHub bilan ishlaydi. Token qurilmada PIN bilan shifrlanib saqlanadi.</p>
+      <div className="card explain"><b>Bulut nima?</b><span>Kompyuter o‘chiq bo‘lsa ham ishlaydi: vazifani yozasiz, Claude uni GitHub orqali bajaradi. Token telefonda PIN bilan shifrlanib saqlanadi.</span></div>
       <label>Repo (egasi/nomi)
         <div className="row"><input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="ali/mening-loyiham" autoCapitalize="none" autoCorrect="off" />
           {Capacitor.isNativePlatform() && <button type="button" className="icon" aria-label="QR skanerlash" onClick={scan}><ScanLine size={18} /></button>}</div></label>
@@ -121,14 +121,14 @@ function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: st
 
 function SettingsView({ kv, repo, onBack, onLock, onSaved, onForget }: { kv: KV; repo: string; onBack: () => void; onLock: () => void; onSaved: (c: GithubClient, r: string) => void; onForget: () => void }) {
   const [edit, setEdit] = useState(false);
-  if (edit) return <><button className="btn" onClick={() => setEdit(false)}><ArrowLeft size={16} />Orqaga</button><SetupForm kv={kv} initialRepo={repo} onDone={onSaved} /></>;
+  if (edit) return <><button className="btn" onClick={() => setEdit(false)}><ArrowLeft size={20} />Orqaga</button><SetupForm kv={kv} initialRepo={repo} onDone={onSaved} /></>;
   return (
     <div className="cloud stack">
-      <button className="btn" onClick={onBack}><ArrowLeft size={16} />Orqaga</button>
+      <button className="btn" onClick={onBack}><ArrowLeft size={20} />Orqaga</button>
       <h2>Sozlamalar</h2>
       <div className="task"><small>Repo</small><b>{repo}</b></div>
-      <button className="btn" onClick={() => setEdit(true)}><KeyRound size={16} />Repo / token / PIN ni o‘zgartirish</button>
-      <button className="btn" onClick={onLock}><Lock size={16} />Qulflash</button>
+      <button className="btn" onClick={() => setEdit(true)}><KeyRound size={20} />Repo / token / PIN ni o‘zgartirish</button>
+      <button className="btn" onClick={onLock}><Lock size={20} />Qulflash</button>
       <button className="btn bad" onClick={() => { if (confirm('Token va repo bu qurilmadan o‘chiriladi. Davom etasizmi?')) onForget(); }}>Saqlangan ma‘lumotni o‘chirish</button>
     </div>
   );
@@ -151,17 +151,17 @@ function List({ client, repo, onOpen, onNew, onSettings }: { client: GithubClien
   return (
     <div className="cloud stack">
       <div className="between"><div><h2>Vazifalar</h2><small className="dim">{repo}</small></div>
-        <div className="row"><button className="icon" style={{ background: 'var(--card)' }} aria-label="Yangilash" onClick={reload}><RefreshCw size={16} className={loading ? 'spin' : ''} /></button>
-          <button className="icon" style={{ background: 'var(--card)' }} aria-label="Sozlamalar" onClick={onSettings}><Settings size={16} /></button></div></div>
+        <div className="row"><button className="icon sq" aria-label="Yangilash" onClick={reload}><RefreshCw size={20} className={loading ? 'spin' : ''} /></button>
+          <button className="icon sq" aria-label="Sozlamalar" onClick={onSettings}><Settings size={20} /></button></div></div>
       {error && <div className="err">{error}</div>}
-      {data && data.length === 0 && <div className="task dim">Hozircha vazifa yo‘q. “+” tugmasi bilan yangisini bering — kompyuter o‘chiq bo‘lsa ham Claude bajaradi.</div>}
+      {data && data.length === 0 && <div className="task dim"><b>Bulut nima?</b> Kompyuter o‘chiq bo‘lsa ham ishlaydi: vazifani yozasiz, Claude GitHub orqali bajaradi. Hozircha vazifa yo‘q. “+” tugmasi bilan yangisini bering.</div>}
       {data?.map((t) => (
         <button key={t.number} className="task" onClick={() => onOpen(t.number)}>
           <div className="between"><Chip s={t.status} /><small>#{t.number} · {ago(t.createdAt)}</small></div>
           <b>{t.title}</b>
         </button>
       ))}
-      <button className="fab" aria-label="Yangi vazifa" onClick={onNew}><Plus size={26} /></button>
+      <button className="fab" aria-label="Yangi vazifa" onClick={onNew}><Plus size={30} /></button>
     </div>
   );
 }
@@ -171,7 +171,7 @@ function NewTask({ client, onBack, onCreated }: { client: GithubClient; onBack: 
   const go = async () => { setBusy(true); setErr(''); try { onCreated(await client.createTask(title, body)); } catch (e) { setErr(msg(e)); } setBusy(false); };
   return (
     <form className="cloud stack" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-      <button type="button" className="btn" onClick={onBack}><ArrowLeft size={16} />Orqaga</button>
+      <button type="button" className="btn" onClick={onBack}><ArrowLeft size={20} />Orqaga</button>
       <h2>Yangi vazifa</h2>
       <label>Sarlavha<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Masalan: savat sahifasiga jami summa" /></label>
       <label>Tavsif<textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Nima qilinishi kerak? Qanday ko‘rinishda?" /></label>
@@ -190,13 +190,13 @@ function Detail({ client, n, onBack }: { client: GithubClient; n: number; onBack
   const open = d && d.status !== 'merged' && d.status !== 'closed';
   return (
     <div className="cloud stack">
-      <div className="between"><button className="btn" onClick={onBack}><ArrowLeft size={16} />Orqaga</button>{d && <a className="btn" href={d.url} target="_blank" rel="noreferrer" aria-label="GitHub'da ochish"><ExternalLink size={16} /></a>}</div>
+      <div className="between"><button className="btn" onClick={onBack}><ArrowLeft size={20} />Orqaga</button>{d && <a className="btn" href={d.url} target="_blank" rel="noreferrer" aria-label="GitHub'da ochish"><ExternalLink size={20} /></a>}</div>
       {error && <div className="err">{error}</div>}
       {!d && !error && <div className="dim">Yuklanmoqda…</div>}
       {d && <>
         <div className="stack" style={{ gap: 6 }}><div className="row" style={{ alignItems: 'center' }}><Chip s={d.status} /><small className="dim">#{d.number} · {RUN_TEXT(d)}</small></div><h2>{d.title}</h2></div>
-        {d.body && <p className="dim" style={{ margin: 0, fontSize: 14, whiteSpace: 'pre-wrap' }}>{d.body}</p>}
-        <section className="card"><h3>Claude izohi</h3>{d.comment ? <pre className="pre">{d.comment}</pre> : <div className="dim" style={{ fontSize: 14 }}>Claude hali izoh yozmadi.</div>}</section>
+        {d.body && <p className="dim" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{d.body}</p>}
+        <section className="card"><h3>Claude izohi</h3>{d.comment ? <pre className="pre">{d.comment}</pre> : <div className="dim" >Claude hali izoh yozmadi.</div>}</section>
         {d.pull && <section className="card"><div className="between"><h3>O‘zgarishlar</h3><span className="file"><i className="add">+{d.additions}</i>&nbsp;<i className="del">-{d.deletions}</i></span></div>
           <small className="dim">PR #{d.pull.number} · {d.files.length} ta fayl</small>
           {d.files.slice(0, 12).map((f) => <div key={f.filename} className="file"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.filename}</span><i><span className="add">+{f.additions}</span> <span className="del">-{f.deletions}</span></i></div>)}
@@ -204,12 +204,12 @@ function Detail({ client, n, onBack }: { client: GithubClient; n: number; onBack
         </section>}
         {note && <div className="err" style={{ background: '#1b2a1f', color: '#9fe0b4' }}>{note}</div>}
         {open && <>
-          {d.pull && <button className="btn pri" disabled={busy || d.status === 'running'} onClick={() => { if (confirm(`PR #${d.pull!.number} qabul qilinsinmi (squash merge)?`)) void act(() => client.merge(d.pull!.number), 'Qabul qilindi. Kompyuter yoqilganda kod avtomatik olinadi.'); }}><GitMerge size={16} />Qabul qilish</button>}
+          {d.pull && <button className="btn pri" disabled={busy || d.status === 'running'} onClick={() => { if (confirm(`PR #${d.pull!.number} qabul qilinsinmi (squash merge)?`)) void act(() => client.merge(d.pull!.number), 'Qabul qilindi. Kompyuter yoqilganda kod avtomatik olinadi.'); }}><GitMerge size={20} />Qabul qilish</button>}
           {fixing ? (
             <div className="stack"><textarea autoFocus value={fix} onChange={(e) => setFix(e.target.value)} placeholder="Nimani tuzatish kerak?" />
               <button className="btn pri" disabled={!fix.trim() || busy} onClick={() => void act(async () => { await client.fix(d.pull?.number ?? d.number, fix); setFix(''); setFixing(false); }, 'Yuborildi. Claude davom etadi.')}>Claudega yuborish</button></div>
-          ) : <button className="btn" onClick={() => setFixing(true)}><Wrench size={16} />Tuzat</button>}
-          <button className="btn bad" disabled={busy} onClick={() => { if (confirm('Vazifa bekor qilinsinmi (issue yopiladi)?')) void act(() => client.close(d.number), 'Vazifa bekor qilindi.'); }}><Ban size={16} />Bekor qilish</button>
+          ) : <button className="btn" onClick={() => setFixing(true)}><Wrench size={20} />Tuzat</button>}
+          <button className="btn bad" disabled={busy} onClick={() => { if (confirm('Vazifa bekor qilinsinmi (issue yopiladi)?')) void act(() => client.close(d.number), 'Vazifa bekor qilindi.'); }}><Ban size={20} />Bekor qilish</button>
         </>}
       </>}
     </div>

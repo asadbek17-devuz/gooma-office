@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { join } from 'node:path';
 import {
   CLOUD_BRANCH_PREFIX, CLOUD_DEFAULT_MODEL, CLOUD_LABEL, CLOUD_SECRET, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo,

@@ -66,6 +66,7 @@ export class Scheduler {
   private async tick(): Promise<void> {
     if (this.paused || this.gated) return;
     const { ctx } = this;
+    if (ctx.rootOk && !ctx.rootOk()) return;
     const tasks = await ctx.db.listTasks(ctx.project.id);
     const byId = new Map(tasks.map((t) => [t.id, t]));
     // Jamoa rejimi: faqat o'zimizga tegishli (yoki belgilanmagan) modullar vazifalari bajariladi
@@ -101,6 +102,7 @@ export class Scheduler {
     try {
       const res = await this.execute(agent, task);
       if (this.stopped) return;
+      if (ctx.missing) { await this.set(task, { status: 'queued', progress: 0, assigneeId: undefined }); return; }
       await ctx.db.updateTask(task.id, { output: res.output });
       if (!res.ok) { await this.set(task, { status: 'failed' }); await this.settleParents(task); await this.fixRound(task); return; }
       if (REVIEWED_ROLES.includes(task.role)) {
@@ -111,6 +113,7 @@ export class Scheduler {
       await this.onTaskDone?.(task, res.output);
     } catch (e: any) {
       if (this.stopped) return;
+      if (ctx.missing) { await this.set(task, { status: 'queued', progress: 0, assigneeId: undefined }); return; }
       await this.set(task, { status: 'failed' });
       ctx.emit({ type: 'error', message: `${task.title}: ${e?.message ?? e}` });
     }

@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { qrDataUrl, startRemoteServer, type RemoteServer } from '@gooma/remote';
 import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
 import { createEngine } from '@gooma/engine';
@@ -11,6 +13,26 @@ import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@go
 import { registerNvim, closeAllNvim } from './nvim';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+
+// Menyu/ikonka orqali ochilganda PATH qisqa bo'ladi (~/.local/bin yo'q) — `claude` topilmay "spawn claude ENOENT" chiqadi.
+// Odatiy o'rnatish joylarini va login-shell PATH ini qo'shamiz.
+(function fixPath() {
+  const home = os.homedir();
+  const win = process.platform === 'win32';
+  const sep = win ? ';' : ':';
+  const extra = win
+    ? [path.join(process.env.APPDATA ?? path.join(home, 'AppData', 'Roaming'), 'npm'), path.join(home, '.local', 'bin'), path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'claude')]
+    : [path.join(home, '.local', 'bin'), path.join(home, '.npm-global', 'bin'), path.join(home, '.bun', 'bin'), path.join(home, '.volta', 'bin'), path.join(home, '.claude', 'local'), '/usr/local/bin', '/opt/homebrew/bin', '/usr/bin'];
+  if (!win) {
+    try {
+      const sh = process.env.SHELL || '/bin/bash';
+      const out = execFileSync(sh, ['-ilc', 'printf "__P__%s__P__" "$PATH"'], { timeout: 4000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      const m = out.match(/__P__(.*)__P__/s); if (m) extra.push(...m[1].split(':'));
+    } catch { /* shell yo'q yoki sekin — odatiy joylar yetadi */ }
+  }
+  const cur = (process.env.PATH ?? '').split(sep).filter(Boolean);
+  process.env.PATH = [...new Set([...cur, ...extra.filter((d) => d && fs.existsSync(d))])].join(sep);
+})();
 let win: BrowserWindow | null = null;
 type Engine = Awaited<ReturnType<typeof createEngine>>;
 let engine: Engine | null = null;
@@ -79,10 +101,20 @@ async function startLimits(e: Engine, id: string) {
 let remote: RemoteServer | null = null;
 const tokenFile = () => path.join(userDir(requireUser().id), 'remote.json');
 function loadToken(): string {
-  try { const t = JSON.parse(fs.readFileSync(tokenFile(), 'utf8')).token; if (typeof t === 'string' && t.length >= 16) return t; } catch { /* yo'q */ }
-  return saveToken(randomBytes(24).toString('hex'));
+  // Telefon 32 baytli (64 hex) sir kutadi — eski 48 belgili kalitlar yangilanadi
+  try { const t = JSON.parse(fs.readFileSync(tokenFile(), 'utf8')).token; if (typeof t === 'string' && /^[0-9a-f]{64}$/i.test(t)) return t; } catch { /* yo'q */ }
+  return saveToken(randomBytes(32).toString('hex'));
 }
-function saveToken(t: string): string { fs.mkdirSync(path.dirname(tokenFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(tokenFile(), JSON.stringify({ token: t }), { mode: 0o600 }); return t; }
+function readRemoteCfg(): { token?: string; port?: number; enabled?: boolean } {
+  try { return JSON.parse(fs.readFileSync(tokenFile(), 'utf8')) ?? {}; } catch { return {}; }
+}
+function writeRemoteCfg(patch: { token?: string; port?: number; enabled?: boolean }) {
+  fs.mkdirSync(path.dirname(tokenFile()), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(tokenFile(), JSON.stringify({ ...readRemoteCfg(), ...patch }), { mode: 0o600 });
+}
+function saveToken(t: string): string { writeRemoteCfg({ token: t }); return t; }
+/** Telefon har safar QR skanerlamasligi uchun port doimiy: avval saqlangani, bo'lmasa 47321; band bo'lsa — bo'sh port va u saqlanadi. */
+const DEFAULT_REMOTE_PORT = 47321;
 function mobileDir(): string | undefined {
   const cands = [path.join(app.getAppPath(), 'out/mobile'), path.join(dir, '../mobile'), path.resolve(app.getAppPath(), '../mobile/dist'), path.resolve(app.getAppPath(), '../../apps/mobile/dist')];
   return cands.find((c) => fs.existsSync(path.join(c, 'index.html')));
@@ -95,11 +127,16 @@ async function remoteStatus() {
 async function remoteStart() {
   requireUser();
   if (!remote) {
-    remote = await startRemoteServer({
+    const base = {
       token: loadToken(), staticDir: mobileDir(),
       listProjects: async () => (await getEngine()).listProjects(),
-      send: async (cmd) => { await (await getEngine()).send(cmd); },
-    });
+      send: async (cmd: Parameters<Engine['send']>[0]) => { await (await getEngine()).send(cmd); },
+    };
+    const want = readRemoteCfg().port ?? DEFAULT_REMOTE_PORT;
+    try { remote = await startRemoteServer({ ...base, port: want }); }
+    catch { remote = await startRemoteServer({ ...base, port: 0 }); }
+    const port = Number(new URL(remote.url).port);
+    writeRemoteCfg({ enabled: true, ...(port ? { port } : {}) });
   }
   return remoteStatus();
 }
@@ -128,6 +165,8 @@ async function getEngine(): Promise<Engine> {
     const e = await createEngine(opts as unknown as Parameters<typeof createEngine>[0]);
     engine = e;
     void startLimits(e, u.id);
+    // Telefon oldin ulangan bo'lsa — server o'zi yonadi (QR qayta kerak emas)
+    if (readRemoteCfg().enabled) void remoteStart().catch(() => {});
     return e;
   })().finally(() => { engineStarting = null; });
   return engineStarting;
@@ -261,7 +300,7 @@ function registerIpc() {
   h('gooma:remote.status', remoteStatus);
   h('gooma:remote.start', remoteStart);
   h('gooma:remote.stop', remoteStop);
-  h('gooma:remote.rotate', async () => { await remoteStop(); saveToken(randomBytes(24).toString('hex')); return remoteStart(); });
+  h('gooma:remote.rotate', async () => { await remoteStop(); saveToken(randomBytes(32).toString('hex')); return remoteStart(); });
   // ───── GitHub jamoa ishi (git/gh mavjud kirish ma'lumotlari bilan; tokenlar saqlanmaydi) ─────
   h('gooma:github.verify', async (url: string) => (await getEngine()).github.verify(String(url)));
   h('gooma:github.clone', async (url: string, dest: string, name?: string) => (await getEngine()).github.clone(String(url), String(dest), name ? String(name) : undefined));

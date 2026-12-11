@@ -21,13 +21,16 @@ import { Cloud, slugFromRemote, type CloudDeps } from './cloud.js';
 import { cloneRepo, localIdentity, verifyRemote } from './team.js';
 import type { AgentState, ProjectCtx } from './types.js';
 import { ensureRepo } from './worktrees.js';
+import { existsSync } from 'node:fs';
+import { mkdir as fsMkdir, rm } from 'node:fs/promises';
+import { registerRoot, rootOk as rootExists, unregisterRoot } from './rootguard.js';
 import { GhTeam, repoSlug } from './gh-team.js';
 
 /**
  * Eslatma (xavfsizlik): bazadagi maxfiy maydonlar shifrlanadi, LEKIN loyiha papkasidagi fayllar
  * (LOYIHA.md, ARXITEKTURA.md, docs/reports/*.md) ochiq matn bo'lib qoladi — agentlar ularni o'qishi shart.
  */
-export interface EngineOptions { /** dryRun rejimida reja tasdig'i yoqiladi (default: dryRun'da o'chiq). */ planGate?: boolean; /** Foydalanuvchi id (loyihalar egasi). */ ownerId?: string; /** Maydon shifrlovchi (login'dan keyin @gooma/auth beradi). */ cipher?: FieldCipher; /** Har bir claude jarayoni muhitiga qo'shiladi (masalan CLAUDE_CONFIG_DIR). */ claudeEnv?: Record<string, string>; databaseUrl?: string; claudeBin?: string; onEvent: (e: ScopedEvent) => void; /** Bir vaqtdagi claude jarayonlari soni (barcha loyihalar bo'yicha). Standart: GOOMA_MAX_PARALLEL yoki 6. */ maxParallel?: number; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; /** Foydalanuvchi qarorga javob bermasa, PM tavsiyasi qo'llanadigan muddat (ms). Standart 10 daqiqa; 0 = o'chirilgan. */ choiceTimeoutMs?: number; /** Test/diagnostika: har bir claude ishga tushirilishida chaqiriladi. */ onRun?: (spec: RunSpec) => void; /** Test: gh/git almashtirish (bulut). */ cloudDeps?: CloudDeps; }
+export interface EngineOptions { /** Loyiha papkasi tekshiruvi oralig'i (ms). Standart 30 soniya. */ rootCheckMs?: number; /** dryRun rejimida reja tasdig'i yoqiladi (default: dryRun'da o'chiq). */ planGate?: boolean; /** Foydalanuvchi id (loyihalar egasi). */ ownerId?: string; /** Maydon shifrlovchi (login'dan keyin @gooma/auth beradi). */ cipher?: FieldCipher; /** Har bir claude jarayoni muhitiga qo'shiladi (masalan CLAUDE_CONFIG_DIR). */ claudeEnv?: Record<string, string>; databaseUrl?: string; claudeBin?: string; onEvent: (e: ScopedEvent) => void; /** Bir vaqtdagi claude jarayonlari soni (barcha loyihalar bo'yicha). Standart: GOOMA_MAX_PARALLEL yoki 6. */ maxParallel?: number; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; /** Foydalanuvchi qarorga javob bermasa, PM tavsiyasi qo'llanadigan muddat (ms). Standart 10 daqiqa; 0 = o'chirilgan. */ choiceTimeoutMs?: number; /** Test/diagnostika: har bir claude ishga tushirilishida chaqiriladi. */ onRun?: (spec: RunSpec) => void; /** Test: gh/git almashtirish (bulut). */ cloudDeps?: CloudDeps; }
 export interface Engine {
   send(cmd: EngineCommand): Promise<void>;
   listProjects(): Promise<Project[]>;
@@ -65,6 +68,8 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
       finally { signal?.removeEventListener('abort', fwd); inflight.delete(ac); }
     },
   };
+  const rootTimer = setInterval(() => { for (const c of ctxs.values()) if (!c.missing && !c.scheduler.stopped) c.rootOk?.(); }, opts.rootCheckMs ?? 30_000);
+  rootTimer.unref?.();
   const saver = new Saver();
   const ctxs = new Map<string, ProjectCtx>();
   const pending = new Map<string, (ok: boolean) => void>();
@@ -152,9 +157,19 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     ctx.decisions.onSettled = () => { for (const f of afterDecisions.splice(0)) f(); };
     ctx.scheduler.onTaskDone = async (t, out) => { await updateMemory(ctx, t.title, out); await ctx.reports.onTaskDone(); void drainQueue(ctx).catch(() => {}); };
     ctx.scheduler.paused = project.status === 'paused';
+    ctx.aborts = new Set();
+    ctx.rootOk = () => {
+      if (ctx.missing) return false;
+      if (rootExists(ctx.project.path)) return true;
+      void markMissing(ctx); return false;
+    };
     ctxs.set(projectId, ctx);
-    await ensureRepo(project.path).catch((e) => ctx.emit({ type: 'error', message: `git: ${e?.message ?? e}` }));
-    await ensureMemory(project.path, project.name);
+    if (!existsSync(project.path)) { registerRoot(project.path, true); await markMissing(ctx); }
+    else {
+      await ensureRepo(project.path).catch((e) => ctx.emit({ type: 'error', message: `git: ${e?.message ?? e}` }));
+      registerRoot(project.path, existsSync(join(project.path, '.git')));
+      await ensureMemory(project.path, project.name).catch(() => {});
+    }
     await reconcileAgents(ctx);
     ctx.reconcile = () => reconcileAgents(ctx);
     ctx.sync = new TeamSync(ctx);
@@ -163,6 +178,19 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     if (saved && Array.isArray(saved.mods) && saved.stack) { proposePlan(ctx, saved); ctx.feed('PM', 'Tasdiqlanmagan reja tiklandi — tasdiqlang', PM_COLOR); }
     ctx.reports.start();
     return ctx;
+  }
+
+  /** Papka yo'qoldi: loyiha darhol to'xtatiladi, claude jarayonlari to'xtatiladi, papka QAYTA YARATILMAYDI. */
+  async function markMissing(ctx: ProjectCtx): Promise<void> {
+    if (ctx.missing && ctx.scheduler.paused) return;
+    const first = !ctx.missing;
+    ctx.missing = true; ctx.scheduler.paused = true;
+    for (const ac of [...(ctx.aborts ?? [])]) ac.abort();
+    ctx.project = (await db.updateProject(ctx.project.id, { status: 'paused' }).catch(() => undefined)) ?? { ...ctx.project, status: 'paused' };
+    if (first) {
+      ctx.emit({ type: 'project.missing', projectId: ctx.project.id, missing: true });
+      ctx.feed('Tizim', 'Loyiha papkasi topilmadi — loyiha to‘xtatildi', '#FF5A5A');
+    }
   }
 
   function track(ctx: ProjectCtx, fn: Promise<void>): void {
@@ -393,6 +421,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     try {
       switch (cmd.type) {
         case 'project.create': {
+          await fsMkdir(cmd.path, { recursive: true }); // yagona ruxsat etilgan joy: loyihani aniq yaratish
           const p = await db.createProject({ name: cmd.name, path: cmd.path, team: cmd.team });
           await load(p.id); return;
         }
@@ -406,6 +435,36 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           if (ctx.sync?.active) void ctx.sync.syncNow().catch(() => {});
           ctx.scheduler.kick(); return;
         }
+        case 'project.delete': {
+          const ctx = ctxs.get(cmd.projectId);
+          const proj = ctx?.project ?? (await db.getProject(cmd.projectId));
+          if (!proj) return;
+          if (ctx) {
+            ctx.scheduler.stopped = true; ctx.scheduler.paused = true; ctx.missing = true;
+            for (const ac of [...(ctx.aborts ?? [])]) ac.abort();
+            ctx.reports.stop(); ctx.decisions.stop(); ctx.progress.stop(); ctx.sync?.stop();
+            await ctx.scheduler.settle(3000);
+            ctxs.delete(cmd.projectId); limitPaused.delete(ctx);
+          }
+          unregisterRoot(proj.path);
+          await db.deleteProject(cmd.projectId);
+          if (cmd.deleteFiles && proj.path.split('/').filter(Boolean).length >= 3 && proj.path !== homedir()) await rm(proj.path, { recursive: true, force: true }).catch(() => {});
+          opts.onEvent({ type: 'project.removed', projectId: cmd.projectId });
+          return;
+        }
+        case 'project.relocate': {
+          const c = await load(cmd.projectId);
+          if (!cmd.path || !existsSync(cmd.path)) { c.emit({ type: 'error', message: 'Yangi papka topilmadi' }); return; }
+          unregisterRoot(c.project.path);
+          c.project = (await db.updateProject(cmd.projectId, { path: cmd.path, status: 'paused' })) ?? { ...c.project, path: cmd.path };
+          await ensureRepo(cmd.path).catch((e) => c.emit({ type: 'error', message: `git: ${e?.message ?? e}` }));
+          registerRoot(cmd.path, existsSync(join(cmd.path, '.git')));
+          await ensureMemory(cmd.path, c.project.name).catch(() => {});
+          c.missing = false; c.scheduler.paused = true;
+          c.emit({ type: 'project.missing', projectId: cmd.projectId, missing: false });
+          c.feed('Tizim', 'Loyiha papkasi yangilandi — davom ettirish mumkin');
+          return;
+        }
         case 'project.close': return; // fon rejimida ishlashda davom etadi
         case 'projects.runAll':
         case 'projects.pauseAll': {
@@ -413,6 +472,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           for (const p of await db.listProjects()) {
             if (pause ? p.status !== 'running' : p.status !== 'paused') continue;
             const c = await load(p.id);
+            if (!pause && (c.missing || !c.rootOk!())) continue;
             c.scheduler.paused = pause;
             c.project = (await db.updateProject(p.id, { status: pause ? 'paused' : 'running' })) ?? c.project;
             c.feed('Tizim', pause ? "Loyiha to'xtatildi" : 'Loyiha davom etmoqda');
@@ -434,7 +494,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           ctx.bg.add(p); return;
         }
         case 'project.pause': { const c = await load(cmd.projectId); c.scheduler.paused = true; c.project = (await db.updateProject(cmd.projectId, { status: 'paused' })) ?? c.project; c.feed('Tizim', 'Loyiha to\'xtatildi'); return; }
-        case 'project.resume': { const c = await load(cmd.projectId); c.scheduler.paused = false; c.project = (await db.updateProject(cmd.projectId, { status: 'running' })) ?? c.project; c.scheduler.kick(); c.feed('Tizim', 'Loyiha davom etmoqda'); return; }
+        case 'project.resume': { const c = await load(cmd.projectId); if (c.missing || !c.rootOk!()) { c.feed('Tizim', 'Loyiha papkasi topilmadi — avval papkani qayta tanlang', '#FF5A5A'); return; } c.scheduler.paused = false; c.project = (await db.updateProject(cmd.projectId, { status: 'running' })) ?? c.project; c.scheduler.kick(); c.feed('Tizim', 'Loyiha davom etmoqda'); return; }
         case 'team.update': {
           const c = await load(cmd.projectId);
           const team: TeamConfig = { ...cmd.team, pm: 1, ...(c.sync?.active && !cmd.team.git ? { git: 1 } : {}) };
@@ -574,17 +634,17 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
         const c = ctxs.get(p.id);
         if (!c) {
           const ms = await db.listModules(p.id); const w = ms.reduce((a, m) => a + m.estimateMin, 0);
-          out.push({ projectId: p.id, phase: p.status === 'done' ? 'done' : ms.length ? 'building' : 'planning', progress: w ? Math.round(ms.reduce((a, m) => a + m.estimateMin * m.progress, 0) / w) : 0, remainingMin: ms.reduce((a, m) => a + m.remainingMin, 0), activeAgents: 0, totalAgents: 0, needsUser: 0 });
+          out.push({ projectId: p.id, phase: p.status === 'done' ? 'done' : ms.length ? 'building' : 'planning', progress: w ? Math.round(ms.reduce((a, m) => a + m.estimateMin * m.progress, 0) / w) : 0, remainingMin: ms.reduce((a, m) => a + m.remainingMin, 0), activeAgents: 0, totalAgents: 0, needsUser: 0, ...(existsSync(p.path) ? {} : { missing: true }) });
           continue;
         }
         const s = c.progress.snapshot ?? (await c.progress.flush());
         const agents = [...c.agents.values()];
-        out.push({ projectId: p.id, phase: s?.phase ?? 'planning', progress: s?.progress ?? 0, remainingMin: s?.remainingMin ?? 0, activeAgents: agents.filter((a) => a.busy).length, totalAgents: agents.length, lastActivity: c.lastActivity, needsUser: c.decisions.size });
+        out.push({ projectId: p.id, phase: s?.phase ?? 'planning', progress: s?.progress ?? 0, remainingMin: s?.remainingMin ?? 0, activeAgents: agents.filter((a) => a.busy).length, totalAgents: agents.length, lastActivity: c.lastActivity, needsUser: c.decisions.size, ...(c.missing ? { missing: true } : {}) });
       }
       return out;
     },
     async shutdown() {
-      if (limitTimer) clearTimeout(limitTimer);
+      if (limitTimer) clearTimeout(limitTimer); clearInterval(rootTimer);
       for (const c of ctxs.values()) { c.scheduler.stopped = true; c.scheduler.paused = true; c.reports.stop(); c.decisions.stop(); c.progress.stop(); c.sync?.stop(); }
       for (const ac of inflight) ac.abort();
       await Promise.all([...ctxs.values()].map((c) => c.scheduler.settle(4000)));

@@ -18,8 +18,8 @@ function Row({ label, w, reset }: { label: string; w: LimitWindow; reset: string
   const p = left(w) ?? 0;
   return (
     <div style={{ display: 'grid', gap: 4 }}>
-      <div>{label}: <b style={{ color: tone(p) }}>{p}% qoldi</b></div>
-      <i className="limbar" style={{ width: '100%' }}><i style={{ width: p + '%', background: tone(p) }} /></i>
+      <div>{label}: <b style={{ color: tone(p) }}>{100 - p}% ishlatildi</b> <span className="muted">· {p}% qoldi</span></div>
+      <i className="limbar" style={{ width: '100%' }}><i style={{ width: (100 - p) + '%', background: tone(p) }} /></i>
       <div className="tiny muted">{reset}</div>
     </div>
   );
@@ -74,8 +74,8 @@ export function LimitPill({ limits }: { limits: ClaudeLimits | null }) {
       <button className="ppill limpill" aria-expanded={open} onClick={() => setOpen((v) => !v)}
         title={main == null ? empty : stale ? `Claude limiti (oxirgi: ${clock(limits!.updatedAt)})` : 'Claude limiti'}>
         <Gauge size={16} />
-        <span>{main == null ? (connected === false ? 'Limit: ulanmagan' : 'Limit: …') : <>Limit: <b style={{ color: tone(main) }}>{main}%</b> qoldi{stale ? <span className="tiny muted"> · oxirgi: {clock(limits!.updatedAt)}</span> : null}</>}</span>
-        {main != null && <i className="limbar"><i style={{ width: main + '%', background: tone(main) }} /></i>}
+        <span>{main == null ? (connected === false ? 'Limit: ulanmagan' : 'Limit: …') : <>Limit: <b style={{ color: tone(main) }}>{100 - main}%</b> ishlatildi{stale ? <span className="tiny muted"> · oxirgi: {clock(limits!.updatedAt)}</span> : null}</>}</span>
+        {main != null && <i className="limbar"><i style={{ width: (100 - main) + '%', background: tone(main) }} /></i>}
       </button>
       {open && <>
         <div className="limscrim" onClick={() => setOpen(false)} />
@@ -86,7 +86,7 @@ export function LimitPill({ limits }: { limits: ClaudeLimits | null }) {
             <div className="tiny muted">{STATUS[limits.status] ?? 'Holat: ' + limits.status}{stale ? ` · oxirgi: ${clock(limits.updatedAt)}` : ''}</div>
           </> : <div className="tiny muted">{busy ? 'Yuklanmoqda…' : empty}</div>}
           {bridge.limits && <button className="btn" onClick={refresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin' : undefined} />{busy ? 'Yuklanmoqda…' : 'Yangilash'}</button>}
-          <div className="tiny muted">Yangilash juda kam limit sarflaydi (Haiku, 1 so‘rov)</div>
+          <div className="tiny muted">Claude ilovasidagi “Usage” bilan bir xil hisob: qancha ishlatilgani. Yangilash juda kam limit sarflaydi (Haiku, 1 so‘rov)</div>
           <hr style={{ border: 0, borderTop: '1px solid var(--line, #2a2a2e)', margin: '4px 0' }} />
           <div className="tiny muted">Claude akkaunti: <b>{account ?? (connected === false ? 'ulanmagan' : '…')}</b></div>
           {bridge.auth.switchAccount && <button className="btn" onClick={switchAccount} disabled={switching}>

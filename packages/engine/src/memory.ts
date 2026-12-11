@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { dirname, join } from 'node:path';
 import type { PlanStack, StackChoice } from '@gooma/shared';
 import type { ProjectCtx, AgentState } from './types.js';

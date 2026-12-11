@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { ROLES, type MemberProgress, type RoleId, type TeamFile, type TeamMember } from '@gooma/shared';

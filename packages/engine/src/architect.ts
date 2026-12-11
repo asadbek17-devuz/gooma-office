@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { dirname, join } from 'node:path';
 import { ROLES, type ModuleInfo, type PlanStack, type RoleId, type StackChoice, type Task, type TeamConfig } from '@gooma/shared';
 import { mapRunEvent } from './events.js';

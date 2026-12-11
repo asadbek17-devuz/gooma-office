@@ -32,7 +32,7 @@ export type RoomId = 'dev' | 'pm' | 'architecture' | 'reception' | 'server' | 's
 export interface RoleDef {
   id: RoleId;
   title: string; // o'zbekcha nomi
-  short: string; // nom yorlig'i: FE, BE, ...
+  short: string; // nom yorlig'i (odam tushunadigan): Frontend, Tester, ...
   model: ModelTier;
   room: RoomId;
   color: string; // robot rangi (hex)
@@ -45,19 +45,19 @@ export interface RoleDef {
 
 export const ROLES: Record<RoleId, RoleDef> = {
   pm: { id: 'pm', title: 'PM', short: 'PM', model: 'opus', room: 'pm', color: '#FF5A1F', min: 1, max: 1, defaultCount: 1, locked: true, description: 'Promptlarni yozadi, ishni taqsimlaydi, hisobot beradi' },
-  architect: { id: 'architect', title: 'Arxitektor', short: 'ARX', model: 'opus', room: 'architecture', color: '#E8D5B0', min: 0, max: 1, defaultCount: 1, description: 'Avval to‘liq arxitektura va modullarni rejalaydi, keyin dasturchilarga beradi' },
-  frontend: { id: 'frontend', title: 'Frontend dasturchi', short: 'FE', model: 'sonnet', room: 'dev', color: '#FF8A5C', min: 0, max: 9, defaultCount: 2, description: 'Interfeys, sahifalar, komponentlar' },
-  backend: { id: 'backend', title: 'Backend dasturchi', short: 'BE', model: 'sonnet', room: 'dev', color: '#FFC861', min: 0, max: 9, defaultCount: 2, description: 'API, biznes mantiq, PostgreSQL' },
-  integration: { id: 'integration', title: 'Integratsiya', short: 'INT', model: 'sonnet', room: 'dev', color: '#F2F2F2', min: 0, max: 3, defaultCount: 1, description: 'Kodni birlashtiradi, merge qiladi' },
-  mobile: { id: 'mobile', title: 'Mobil dasturchi', short: 'MOB', model: 'sonnet', room: 'dev', color: '#FF8A5C', min: 0, max: 5, defaultCount: 0, description: 'Android / iOS ilova' },
-  designer: { id: 'designer', title: 'Dizayner', short: 'DZ', model: 'sonnet', room: 'dev', color: '#FF5A1F', min: 0, max: 3, defaultCount: 0, description: 'Ekranlar, ranglar, UI tizimi' },
-  server: { id: 'server', title: 'Server dasturchi', short: 'SRV', model: 'sonnet', room: 'server', color: '#7FB2FF', min: 0, max: 5, defaultCount: 2, description: 'Docker, CI/CD, deploy' },
-  security: { id: 'security', title: 'Xavfsizlik', short: 'SEC', model: 'opus', room: 'security', color: '#C9A2FF', min: 0, max: 4, defaultCount: 2, description: 'Audit, kalitlar, zaifliklar' },
-  tester: { id: 'tester', title: 'Tester', short: 'QA', model: 'sonnet', room: 'testlab', color: '#4FD18B', min: 0, max: 6, defaultCount: 2, description: 'Unit va e2e testlar, buglar' },
-  secretary: { id: 'secretary', title: 'Kotiba', short: 'KT', model: 'haiku', room: 'reception', color: '#F2F2F2', min: 0, max: 1, defaultCount: 1, description: 'Hammasini LOYIHA.md ga saqlaydi' },
-  git: { id: 'git', title: 'GitHub', short: 'GIT', model: 'haiku', room: 'git', color: '#9AA7B8', min: 0, max: 1, defaultCount: 0, description: 'Sinxronlaydi: jamoadoshlar o‘zgarishlari va yuborish (limit sarflamaydi)' },
-  deploy: { id: 'deploy', title: 'Deploy', short: 'DEP', model: 'sonnet', room: 'server', color: '#FF7AB6', min: 0, max: 1, defaultCount: 0, description: 'Chiqarishga tayyorlaydi; buyruqni faqat siz tasdiqlasangiz bajariladi' },
-  saver: { id: 'saver', title: 'Tejamkor', short: 'TJ', model: 'haiku', room: 'reception', color: '#5EE0D0', min: 0, max: 1, defaultCount: 1, description: 'Limitni tejaydi: prompt siqish, kesh, arzon model' },
+  architect: { id: 'architect', title: 'Arxitektor', short: 'Arxitektor', model: 'opus', room: 'architecture', color: '#E8D5B0', min: 0, max: 1, defaultCount: 1, description: 'Avval to‘liq arxitektura va modullarni rejalaydi, keyin dasturchilarga beradi' },
+  frontend: { id: 'frontend', title: 'Frontend dasturchi', short: 'Frontend', model: 'sonnet', room: 'dev', color: '#FF8A5C', min: 0, max: 9, defaultCount: 2, description: 'Interfeys, sahifalar, komponentlar' },
+  backend: { id: 'backend', title: 'Backend dasturchi', short: 'Backend', model: 'sonnet', room: 'dev', color: '#FFC861', min: 0, max: 9, defaultCount: 2, description: 'API, biznes mantiq, PostgreSQL' },
+  integration: { id: 'integration', title: 'Integratsiya', short: 'Integrator', model: 'sonnet', room: 'dev', color: '#F2F2F2', min: 0, max: 3, defaultCount: 1, description: 'Kodni birlashtiradi, merge qiladi' },
+  mobile: { id: 'mobile', title: 'Mobil dasturchi', short: 'Mobil', model: 'sonnet', room: 'dev', color: '#FF8A5C', min: 0, max: 5, defaultCount: 0, description: 'Android / iOS ilova' },
+  designer: { id: 'designer', title: 'Dizayner', short: 'Dizayner', model: 'sonnet', room: 'dev', color: '#FF5A1F', min: 0, max: 3, defaultCount: 0, description: 'Ekranlar, ranglar, UI tizimi' },
+  server: { id: 'server', title: 'Server dasturchi', short: 'Server', model: 'sonnet', room: 'server', color: '#7FB2FF', min: 0, max: 5, defaultCount: 2, description: 'Docker, CI/CD, deploy' },
+  security: { id: 'security', title: 'Xavfsizlik', short: 'Xavfsizlik', model: 'opus', room: 'security', color: '#C9A2FF', min: 0, max: 4, defaultCount: 2, description: 'Audit, kalitlar, zaifliklar' },
+  tester: { id: 'tester', title: 'Tester', short: 'Tester', model: 'sonnet', room: 'testlab', color: '#4FD18B', min: 0, max: 6, defaultCount: 2, description: 'Unit va e2e testlar, buglar' },
+  secretary: { id: 'secretary', title: 'Kotiba', short: 'Kotiba', model: 'haiku', room: 'reception', color: '#F2F2F2', min: 0, max: 1, defaultCount: 1, description: 'Hammasini LOYIHA.md ga saqlaydi' },
+  git: { id: 'git', title: 'GitHub', short: 'GitHub', model: 'haiku', room: 'git', color: '#9AA7B8', min: 0, max: 1, defaultCount: 0, description: 'Sinxronlaydi: jamoadoshlar o‘zgarishlari va yuborish (limit sarflamaydi)' },
+  deploy: { id: 'deploy', title: 'Deploy', short: 'Deploy', model: 'sonnet', room: 'server', color: '#FF7AB6', min: 0, max: 1, defaultCount: 0, description: 'Chiqarishga tayyorlaydi; buyruqni faqat siz tasdiqlasangiz bajariladi' },
+  saver: { id: 'saver', title: 'Tejamkor', short: 'Tejamkor', model: 'haiku', room: 'reception', color: '#5EE0D0', min: 0, max: 1, defaultCount: 1, description: 'Limitni tejaydi: prompt siqish, kesh, arzon model' },
 };
 
 export type TeamConfig = Partial<Record<RoleId, number>>;
@@ -186,6 +186,8 @@ export type OfficeEvent =
   | { type: 'plan.resolved'; projectId: string; outcome: 'approved' | 'cancelled' | 'revising' }
   | { type: 'task.removed'; taskId: string } // reja qayta tuzilganda ishga tushmagan vazifa o'chirildi
   | { type: 'error'; message: string }
+  | { type: 'project.missing'; projectId: string; missing: boolean } // loyiha papkasi yo'qoldi / topildi
+  | { type: 'project.removed'; projectId: string }
   | { type: 'sync.status'; status: SyncStatus } // GitHub sinxronlash holati
   | { type: 'team.state'; state: TeamState }
   | { type: 'deploy.result'; ok: boolean; command: string }; // jamoa: a'zolar, egalik, boshqalar progressi
@@ -219,6 +221,7 @@ export interface ProjectLiveStatus {
   totalAgents: number;
   lastActivity?: string; // oxirgi feed satri
   needsUser: number; // PM javob kutayotgan savollar soni
+  missing?: boolean; // loyiha papkasi topilmadi
 }
 
 // ───────────── Buyruqlar (UI → engine) ─────────────
@@ -229,6 +232,8 @@ export type EngineCommand =
   | { type: 'project.create'; name: string; path: string; team: TeamConfig }
   | { type: 'project.pause'; projectId: string }
   | { type: 'project.resume'; projectId: string }
+  | { type: 'project.delete'; projectId: string; deleteFiles?: boolean } // loyihani gooma'dan o'chirish (fayllar tegilmaydi)
+  | { type: 'project.relocate'; projectId: string; path: string } // papka ko'chirilgan/qayta tanlangan
   | { type: 'project.close'; projectId: string } // ofisni yopish (fon rejimida to'xtatmasdan)
   | { type: 'projects.runAll' } | { type: 'projects.pauseAll' }
   | { type: 'team.update'; projectId: string; team: TeamConfig }

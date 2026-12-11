@@ -33,4 +33,10 @@ export interface ProjectCtx {
   sync?: TeamSync;
   /** Jamoa tarkibi o'zgarganda agentlarni qayta moslash (git roboti uchun). */
   reconcile?: () => Promise<void>;
+  /** Loyiha papkasi o'chirilgan: loyiha to'xtatilgan, hech narsa yozilmaydi. */
+  missing?: boolean;
+  /** Papka bor-yo'qligini tekshiradi; yo'q bo'lsa loyihani darhol to'xtatadi. true = hammasi joyida. */
+  rootOk?: () => boolean;
+  /** Ishlayotgan claude jarayonlari (vazifa bo'yicha) — papka yo'qolganda to'xtatiladi. */
+  aborts?: Set<AbortController>;
 }

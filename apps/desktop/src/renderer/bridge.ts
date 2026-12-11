@@ -11,7 +11,7 @@ const DEMOS = [
   { id: 'crm', name: 'CRM tizimi', every: 4200 },
   { id: 'bot', name: 'Telegram bot', every: 7000 },
 ];
-const TEAM: [RoleId, string][] = [['pm', 'PM'], ['frontend', 'FE-1'], ['backend', 'BE-1'], ['tester', 'QA-1']];
+const TEAM: [RoleId, string][] = [['pm', 'PM'], ['frontend', 'Frontend-1'], ['backend', 'BE-1'], ['tester', 'QA-1']];
 const ROOMS: RoomId[] = ['dev', 'pm', 'server', 'testlab', 'library'];
 const STATUS: AgentStatus[] = ['working', 'thinking', 'testing', 'reading', 'reviewing'];
 const TOOLS = ['Read(docs/LOYIHA.md)', 'Write(src/ui/display.ts)', 'Bash(npm test)', 'Edit(src/api/cart.ts)', 'Read(src/ui/Button.tsx)', 'Bash(git status)'];
@@ -116,6 +116,7 @@ function createMock(): GoomaBridge {
         setTimeout(() => emit({ type: 'feed', at: new Date().toISOString(), who: nm, text: `Tushundim: "${cmd.text.slice(0, 60)}". Hozir bajaraman (demo).`, color: '#5EE0D0', projectId: cmd.projectId }), 1500);
       } else if (cmd.type === 'project.pause') setSt(cmd.projectId, 'paused');
       else if (cmd.type === 'project.resume') setSt(cmd.projectId, 'running');
+      else if (cmd.type === 'project.delete') { const i = projects.findIndex((p) => p.id === cmd.projectId); if (i >= 0) projects.splice(i, 1); }
       else if (cmd.type === 'projects.pauseAll') setSt(null, 'paused');
       else if (cmd.type === 'projects.runAll') setSt(null, 'running');
     },

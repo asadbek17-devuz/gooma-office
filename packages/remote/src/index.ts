@@ -4,7 +4,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { readFile, stat } from 'node:fs/promises';
-import { networkInterfaces } from 'node:os';
+import { hostname, networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import QRCode from 'qrcode';
@@ -54,6 +54,7 @@ export function validateCommand(c: unknown): EngineCommand | null {
     case 'project.open':
     case 'project.pause':
     case 'project.resume': return str(c.projectId, 200) ? { type: c.type, projectId: c.projectId } : null;
+    case 'project.delete': return str(c.projectId, 200) ? { type: c.type, projectId: c.projectId, deleteFiles: false } : null;
     case 'approval.answer': return str(c.requestId, 200) && typeof c.approved === 'boolean' ? { type: c.type, requestId: c.requestId, approved: c.approved } : null;
     case 'pm.choose': {
       if (!str(c.projectId, 200) || !str(c.choiceId, 200)) return null;
@@ -155,7 +156,7 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
           ch = c;
           const projects = await opts.listProjects().catch(() => []);
           if (ws.readyState !== 1) return;
-          ws.send(c.seal({ t: 'ready', projects, history }));
+          ws.send(c.seal({ t: 'ready', projects, history, name: hostname() }));
           const now = new Date().toISOString();
           meta.set(ws, { id: b64(randomBytes(9)).replace(/[^a-zA-Z0-9]/g, 'x'), ip, userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300), connectedAt: now, lastSeenAt: now });
           authed.set(ws, c); // tayyor xabaridan keyingina jonli hodisalar

@@ -82,8 +82,8 @@ function createDbFromPool(pool: SqlPool, ownerId?: string, cipher?: FieldCipher)
     async listProjects(): Promise<Project[]> {
       return (await q(`SELECT * FROM projects WHERE ${ownProj(1)} ORDER BY last_active_at DESC`, [owner])).rows.map(toProject);
     },
-    async updateProject(id: string, patch: Partial<Pick<Project, 'name' | 'team' | 'permissionMode' | 'saverMode' | 'reportInterval' | 'status' | 'autoApprovePlan'>>): Promise<Project | undefined> {
-      const map: Record<string, string> = { name: 'name', team: 'team', permissionMode: 'permission_mode', saverMode: 'saver_mode', reportInterval: 'report_interval', status: 'status', autoApprovePlan: 'auto_approve_plan' };
+    async updateProject(id: string, patch: Partial<Pick<Project, 'name' | 'path' | 'team' | 'permissionMode' | 'saverMode' | 'reportInterval' | 'status' | 'autoApprovePlan'>>): Promise<Project | undefined> {
+      const map: Record<string, string> = { name: 'name', path: 'path', team: 'team', permissionMode: 'permission_mode', saverMode: 'saver_mode', reportInterval: 'report_interval', status: 'status', autoApprovePlan: 'auto_approve_plan' };
       const sets: string[] = ['last_active_at=now()']; const vals: unknown[] = [id];
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined || !map[k]) continue;

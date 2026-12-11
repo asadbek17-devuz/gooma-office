@@ -209,7 +209,7 @@ describe('Deploy agenti ofisda: tasdiqsiz hech narsa bajarilmaydi', () => {
     const run = async (answer: boolean | undefined) => {
       const asked: any[] = [];
       const e = await createEngineInternal({ databaseUrl: URL, dryRun: true, onEvent: () => {}, ...(answer === undefined ? {} : { onApproval: async (r) => { asked.push(r); return answer; } }) });
-      const p = await e.db.createProject({ name: 'D', path: join(tmp('d'), 'p'), team: { pm: 1, deploy: 1 }, reportInterval: 'on_task_done' });
+      const p = await e.db.createProject({ name: 'D', path: (() => { const d = join(tmp('d'), 'p'); mkdirSync(d, { recursive: true }); return d; })(), team: { pm: 1, deploy: 1 }, reportInterval: 'on_task_done' });
       const m = await e.db.createModule({ projectId: p.id, name: 'Chiqarish', ownerRole: 'deploy', layer: 'Infra', estimateMin: 5, tasksTotal: 1 });
       await e.db.createTask({ projectId: p.id, title: 'Vercel sozlash', role: 'deploy', prompt: 'x', moduleId: m.id, estimateMin: 5 });
       await e.send({ type: 'project.open', projectId: p.id }); await e.idle();

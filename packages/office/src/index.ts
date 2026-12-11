@@ -9,6 +9,8 @@ export interface OfficeHandle {
   dispatch(e: OfficeEvent): void;
   setSize(w: number, h: number): void;
   onAgentClick(cb: (agentId: string) => void): () => void;
+  /** Robot ustiga sichqoncha: (agentId, x, y) — chiqqanda agentId = null. Koordinatalar canvas ichida (CSS px). */
+  onAgentHover(cb: (agentId: string | null, x: number, y: number) => void): () => void;
   destroy(): void;
 }
 
@@ -31,6 +33,7 @@ export async function createOffice(container: HTMLElement, opts: OfficeOptions =
     dispatch: (e) => { if (!dead) scene.dispatch(e); },
     setSize: (w, h) => { if (!dead) scene.setSize(w, h); },
     onAgentClick: (cb) => scene.onClick(cb),
+    onAgentHover: (cb) => scene.onHover(cb),
     destroy() {
       if (dead) return;
       dead = true;

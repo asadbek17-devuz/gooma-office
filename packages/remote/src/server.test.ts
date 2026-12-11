@@ -133,3 +133,32 @@ describe('plan.* buyruqlari allow-list', () => {
     expect(validateCommand({ type: 'plan.approve', projectId: 'p', stack: 'x' })).toBeNull();
   });
 });
+
+describe('cross-origin (telefon bir nechta kompyuterga ulanadi)', () => {
+  const origin = { origin: 'http://192.168.1.50:47321' };
+  const handshake = async (port: number, secretHex: string) => {
+    const w = new WebSocket(`ws://127.0.0.1:${port}/ws`, origin);
+    const first = nextRaw(w);
+    await new Promise<void>((res, rej) => { w.on('open', () => res()); w.on('error', rej); });
+    const ch = JSON.parse(await first) as { n: string };
+    const secret = secretFrom(secretHex), sn = unb64(ch.n), cn = randomBytes(32);
+    const k = deriveKeys(secret, sn, cn); const chan = new Channel(k.c2s, k.s2c);
+    const p = nextRaw(w);
+    w.send(JSON.stringify({ t: 'auth', cn: b64(cn), proof: b64(authProof(secret, sn, cn)) }));
+    const r = await Promise.race([p, closed(w)]);
+    return { w, ready: typeof r === 'string' ? (chan.open(r) as any) : null, code: typeof r === 'number' ? r : null };
+  };
+  it('begona Origin + to‘g‘ri sir ulanadi, sirsiz rad etiladi', async () => {
+    const { s } = await mk();
+    const ok = await handshake(s.port, s.token);
+    expect(ok.ready.t).toBe('ready'); expect(typeof ok.ready.name).toBe('string');
+    ok.w.close();
+    const bad = await handshake(s.port, toHex(newSecret()));
+    expect(bad.code).toBe(4401); expect(bad.ready).toBeNull();
+    const w = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, origin);
+    await new Promise((r) => w.once('message', r));
+    w.send(JSON.stringify({ t: 'cmd', cmd: { type: 'project.pause', projectId: 'p' } }));
+    expect(await closed(w)).toBe(4401);
+    await s.stop();
+  });
+});

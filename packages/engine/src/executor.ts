@@ -35,6 +35,7 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
   const saved = mem.savedTokens + deps.savedTokens + (picked.downgraded ? Math.ceil(prompt.length / 4) : 0);
   if (picked.downgraded) ctx.feed('Tejamkor', `"${task.title}" arzon modelga (${picked.model}) o'tkazildi`, '#5EE0D0');
 
+  if (ctx.rootOk && !ctx.rootOk()) return { ok: false, output: 'Loyiha papkasi topilmadi' };
   // 3. cwd: kod yozuvchilar o'z worktree'sida
   let cwd = proj.path;
   if (WORKTREE_ROLES.includes(role)) {
@@ -42,7 +43,7 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
   }
 
   // 4. Ishga tushirish
-  const ac = new AbortController();
+  const ac = new AbortController(); ctx.aborts?.add(ac);
   const guard = ctx.saver.guard(proj.saverMode);
   set('thinking', "O'ylamoqda…");
   let progressTick = 10;
@@ -73,6 +74,8 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
       }
     }
   } catch (e: any) { ok = false; output = String(e?.message ?? e); }
+  finally { ctx.aborts?.delete(ac); }
+  if (ctx.rootOk && !ctx.rootOk()) { agent.info.taskId = undefined; set('idle'); return { ok: false, output: 'Loyiha papkasi topilmadi' }; }
   if (stopReason) { ok = false; output = `Tejamkor to'xtatdi: ${stopReason}`; ctx.feed('Tejamkor', `${agent.info.name} to'xtatildi: ${stopReason}`, '#5EE0D0'); }
   await ctx.saver.record(ctx, usage, saved);
 

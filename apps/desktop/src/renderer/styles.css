@@ -405,3 +405,13 @@ aside { position: relative; width: var(--sw, 460px); flex: none; border-left: 1p
 .pc-edit { display: flex; gap: 8px; } .pc-edit input { flex: 1; min-width: 0; background: var(--desk); color: var(--paper); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; font: 500 13px var(--head); }
 .plancard .abtn:disabled { opacity: .5; cursor: default; }
 .pgov .plancard { margin: 0 0 12px; }
+
+/* Papka topilmadi / loyihani o'chirish */
+.btn.danger { color: #ff7b7b; border-color: rgba(255, 90, 90, .45); }
+.btn.danger:hover { background: rgba(255, 90, 90, .14); }
+.pill.missing { background: rgba(255, 90, 90, .16); color: #ff7b7b; }
+.card.proj.miss { border-color: rgba(255, 90, 90, .55); }
+.missbar { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 90, 90, .1); color: #ff9b9b; }
+.office .missbar, .shell .missbar.wide { flex-direction: row; align-items: center; justify-content: space-between; border-radius: 0; }
+.cardmenu { position: relative; }
+.cardmenu .menupop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--desk-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px; white-space: nowrap; }

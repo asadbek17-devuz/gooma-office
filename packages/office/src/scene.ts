@@ -17,6 +17,7 @@ export class OfficeScene implements World {
   private actors = new Map<string, Actor>();
   private reading = new Map<string, number>();
   private clickCbs = new Set<(id: string) => void>();
+  private hoverCbs = new Set<(id: string | null, x: number, y: number) => void>();
   private time = 0;
   private tick = (t: { deltaMS: number }) => this.update(Math.min(0.1, t.deltaMS / 1000));
 
@@ -56,6 +57,7 @@ export class OfficeScene implements World {
   positionOf(id: string): Point | undefined { const a = this.actors.get(id); return a && { x: a.robot.x, y: a.robot.y }; }
 
   // ───────── Hodisalar ─────────
+  onHover(cb: (id: string | null, x: number, y: number) => void): () => void { this.hoverCbs.add(cb); return () => this.hoverCbs.delete(cb); }
   onClick(cb: (id: string) => void): () => void { this.clickCbs.add(cb); return () => this.clickCbs.delete(cb); }
 
   dispatch(e: OfficeEvent): void {
@@ -83,6 +85,8 @@ export class OfficeScene implements World {
     }
     const actor = new Actor({ ...agent }, { ...ROOM_BY_ID[room].doors[0].entrance }, desk, this);
     actor.robot.view.on('pointertap', () => this.clickCbs.forEach((cb) => cb(agent.id)));
+    actor.robot.view.on('pointerover', (e) => this.hoverCbs.forEach((cb) => cb(agent.id, e.global.x, e.global.y)));
+    actor.robot.view.on('pointerout', () => this.hoverCbs.forEach((cb) => cb(null, 0, 0)));
     this.actors.set(agent.id, actor);
     this.actorsLayer.addChild(actor.robot.view);
   }
@@ -152,7 +156,7 @@ export class OfficeScene implements World {
     for (const r of list) r.setTagLevel(level.get(r.id) ?? 0);
   }
 
-  destroy(): void { this.app.ticker.remove(this.tick); this.clickCbs.clear(); }
+  destroy(): void { this.app.ticker.remove(this.tick); this.clickCbs.clear(); this.hoverCbs.clear(); }
 }
 
 export { DESK_SLOTS };

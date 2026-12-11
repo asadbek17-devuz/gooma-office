@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { dirname, join } from 'node:path';
 import type { PmReport, ReportInterval } from '@gooma/shared';
 import { rolePrompt } from './roles.js';

@@ -114,7 +114,7 @@ describe('GitHub jamoa ishi (mahalliy bare repo)', () => {
   });
 
   it('egalik filtri: faqat o\'z modullari; belgilanmaganlar sozlamaga bog\'liq', async () => {
-    const c = tmp('o'); const pid = (await engine.db.createProject({ name: 'O', path: join(c, 'p'), team: team(), reportInterval: 'on_task_done' })).id; ids.push(pid);
+    const c = tmp('o'); const pid = (await engine.db.createProject({ name: 'O', path: (mkdirSync(join(c, 'p'), { recursive: true }), join(c, 'p')), team: team(), reportInterval: 'on_task_done' })).id; ids.push(pid);
     const mk = async (name: string, pos: number) => {
       const m = await engine.db.createModule({ projectId: pid, name, ownerRole: 'backend', layer: 'API', estimateMin: 10, position: pos });
       return engine.db.createTask({ projectId: pid, title: `t-${name}`, role: 'backend', prompt: 'x', moduleId: m.id, estimateMin: 5 });

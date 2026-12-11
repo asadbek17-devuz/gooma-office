@@ -14,11 +14,11 @@ export function Root() {
   return (
     <>
       <nav className="seg" role="tablist">
-        <button role="tab" aria-selected={tab === 'ofis'} className={tab === 'ofis' ? 'on' : ''} onClick={() => go('ofis')}><Building2 size={16} />Ofis</button>
-        <button role="tab" aria-selected={tab === 'bulut'} className={tab === 'bulut' ? 'on' : ''} onClick={() => go('bulut')}><Cloud size={16} />Bulut</button>
+        <button role="tab" aria-selected={tab === 'ofis'} className={tab === 'ofis' ? 'on' : ''} onClick={() => go('ofis')}><Building2 size={22} />Ofis</button>
+        <button role="tab" aria-selected={tab === 'bulut'} className={tab === 'bulut' ? 'on' : ''} onClick={() => go('bulut')}><Cloud size={22} />Bulut</button>
       </nav>
       {seen.ofis && <div hidden={tab !== 'ofis'}><App /></div>}
-      {seen.bulut && <div hidden={tab !== 'bulut'} className="app" style={{ paddingTop: 10 }}><CloudScreen /></div>}
+      {seen.bulut && <div hidden={tab !== 'bulut'} className="app"><CloudScreen /></div>}
     </>
   );
 }

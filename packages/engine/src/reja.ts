@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir } from './rootguard.js';
 import { dirname, join } from 'node:path';
 import {
   REJA_VERSION, ROLES, type DistributionRow, type MemberProgress, type MergedRow, type ModuleInfo, type ModuleStatus, type PlanView,

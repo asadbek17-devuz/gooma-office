@@ -3,7 +3,8 @@ import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
-import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch, Cloud, Network } from 'lucide-react';
+import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch, Cloud, Network, Trash2 } from 'lucide-react';
+import { DeleteConfirm, MissingBar } from '../ProjectDanger';
 import { Terminal } from '../Terminal';
 import type { OfficeState } from '../state';
 import { NvimPanel } from '../NvimPanel';
@@ -32,9 +33,11 @@ interface Props {
   onApprovalDone: () => void;
   onTeam: () => void;
   onChoiceDone: (id: string, answer?: string) => void;
+  missing?: boolean; onDelete: () => void; onRelocate: () => void;
 }
 
-export function Office({ project, limits, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
+export function Office({ project, limits, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone, missing, onDelete, onRelocate }: Props) {
+  const [delOpen, setDelOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [recipient, setRecipient] = useState<string | null>(null);
@@ -139,6 +142,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
               <label title={planOwner ? undefined : 'Faqat loyiha egasi o‘zgartira oladi'}><input type="checkbox" checked={autoPlan} disabled={!planOwner} onChange={(e) => { setAutoPlan(e.target.checked); void bridge.send({ type: 'settings.update', projectId: project.id, autoApprovePlan: e.target.checked }); }} /> Rejani avtomatik tasdiqlash</label>
               {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
               <button className="btn" style={{ marginTop: 10 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
+              <button className="btn danger" style={{ marginTop: 10 }} onClick={() => { setDelOpen(true); setCfg(false); }}><Trash2 size={16} />Loyihani o‘chirish</button>
               {dbLabel && <div className="tiny muted" style={{ marginTop: 10 }}>Baza: {dbLabel}</div>}
             </div>}
           </div>
@@ -155,6 +159,8 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
       {cloudOpen && <CloudPanel project={project} onClose={() => setCloudOpen(false)} />}
       {ghOpen && <TeamPanel project={project} state={state} onClose={() => setGhOpen(false)} />}
       {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
+      {delOpen && <DeleteConfirm project={project} onCancel={() => setDelOpen(false)} onConfirm={() => { setDelOpen(false); onDelete(); }} />}
+      {missing && <div className="missbar wide"><MissingBar onRelocate={onRelocate} onDelete={() => setDelOpen(true)} /></div>}
       <div className="body" style={{ '--sw': sw + 'px' } as React.CSSProperties}>
         <div className="canvas" ref={box}>
           {archOpen && <ArchView projectId={project.id} projectName={project.name} progress={state.progress} tasks={state.tasks} onClose={() => setArchOpen(false)} />}

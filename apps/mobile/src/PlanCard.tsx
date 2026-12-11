@@ -23,9 +23,9 @@ export function PlanCard({ proposal, busy, onApprove, onRevise, onCancel }: {
     return { frontend: c('frontend', proposal.stack.frontend), backend: c('backend', proposal.stack.backend), database: c('database', proposal.stack.database), other: proposal.stack.other?.map((o, i) => c('o' + i, o)!) };
   };
   return (
-    <section className="card orange plan">
-      <h3>Reja tayyor — tasdiqlang</h3>
-      <p className="advice">Arxitektor: Shu reja bo‘yicha ketamizmi?</p>
+    <section className="card plan">
+      <h3>Reja tayyor. Tasdiqlaysizmi?</h3>
+      <p className="advice">Arxitektor shu reja bo‘yicha ishlashni taklif qilmoqda. Kerak bo‘lsa texnologiyani o‘zgartiring.</p>
       {rowsOf(proposal.stack).map((r) => (
         <div key={r.key} className="plrow">
           <span>{r.label}</span>
@@ -35,7 +35,7 @@ export function PlanCard({ proposal, busy, onApprove, onRevise, onCancel }: {
           {r.item.why && <small>{r.item.why}</small>}
         </div>
       ))}
-      <b>Modullar ({proposal.modules.length} ta, ~{fmt(proposal.totalMin)})</b>
+      <b className="h2">Modullar ({proposal.modules.length} ta, ~{fmt(proposal.totalMin)})</b>
       <ol className="plmods">
         {proposal.modules.map((m, i) => (
           <li key={i}>{m.name} <small>{m.layer} · {ROLES[m.ownerRole]?.short ?? m.ownerRole} · {fmt(m.estimateMin)}{m.deps.length ? ` · ← ${m.deps.join(', ')}` : ''}</small></li>
@@ -45,12 +45,12 @@ export function PlanCard({ proposal, busy, onApprove, onRevise, onCancel }: {
       {busy && <small>Arxitektor rejani qayta tuzmoqda…</small>}
       {edit && (
         <div className="row"><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Nimani o‘zgartiray?" />
-          <button className="icon" disabled={!text.trim()} aria-label="Yuborish" onClick={() => { onRevise(text.trim()); setEdit(false); }}><Check size={18} /></button></div>
+          <button className="send" disabled={!text.trim()} aria-label="Yuborish" onClick={() => { onRevise(text.trim()); setEdit(false); }}><Check size={22} /></button></div>
       )}
       <div className="plbtns">
-        <button className="chip on" disabled={!can} onClick={() => onApprove(out())}><Check size={14} />Tasdiqlash</button>
-        <button className="chip" disabled={!can} onClick={() => setEdit((v) => !v)}><Pencil size={14} />O‘zgartirish</button>
-        <button className="chip" disabled={!can} onClick={onCancel}><X size={14} />Bekor qilish</button>
+        <button className="big pri" disabled={!can} onClick={() => onApprove(out())}><Check size={22} />Tasdiqlash</button>
+        <button className="big" disabled={!can} onClick={() => setEdit((v) => !v)}><Pencil size={20} />O‘zgartirish</button>
+        <button className="big bad" disabled={!can} onClick={onCancel}><X size={20} />Bekor qilish</button>
       </div>
     </section>
   );

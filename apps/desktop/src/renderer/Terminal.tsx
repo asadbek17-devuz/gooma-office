@@ -332,8 +332,8 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
         case 'limits': {
           const f = l.limits?.fiveHour, w = l.limits?.sevenDay;
           return <div className="blk loc">{f || w ? <>
-            {f && <div>5 soatlik: <b style={{ color: tone(left(f)!) }}>{left(f)}% qoldi</b> <span className="dim">· {hhmm(f.resetsAt)} da yangilanadi</span></div>}
-            {w && <div>Haftalik: <b style={{ color: tone(left(w)!) }}>{left(w)}% qoldi</b></div>}
+            {f && <div>5 soatlik: <b style={{ color: tone(left(f)!) }}>{100 - left(f)!}% ishlatildi</b> <span className="dim">({left(f)}% qoldi)</span> <span className="dim">· {hhmm(f.resetsAt)} da yangilanadi</span></div>}
+            {w && <div>Haftalik: <b style={{ color: tone(left(w)!) }}>{100 - left(w)!}% ishlatildi</b> <span className="dim">({left(w)}% qoldi)</span></div>}
           </> : <div className="dim">Birinchi agent ishlagandan keyin ko‘rinadi</div>}</div>;
         }
         case 'help': return <div className="blk loc help">{COMMANDS.map((c) => <div key={c.name}><b className="mono">/{c.name}</b><span className="dim">{c.desc}</span></div>)}
@@ -455,7 +455,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
         <span className="fseg">{paused ? 'Pauza' : pg ? STEPS[pg.phase === 'done' ? 4 : ds.step] : 'Boshlanmoqda'}{pg ? ` ${pct}%` : ''}</span>
         {est && <span className="fseg">{est}</span>}
         {ds.active > 0 && <span className="fseg">{ds.active} agent</span>}
-        <span className="fseg" style={{ color: lim == null ? undefined : tone(lim) }}>Limit {lim == null ? '—' : lim + '%'}</span>
+        <span className="fseg" style={{ color: lim == null ? undefined : tone(lim) }}>Limit {lim == null ? '—' : (100 - lim) + '% ishlatildi'}</span>
         {syncFoot(state.sync) && <span className="fseg" style={{ color: state.sync?.state === 'error' || state.sync?.state === 'conflict' ? '#FF8A5B' : undefined }}>{syncFoot(state.sync)}</span>}
         <span className="fseg fname">{project.name}</span>
       </div>

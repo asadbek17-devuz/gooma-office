@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { Root } from './Root';
+import './fonts.css';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(<Root />);

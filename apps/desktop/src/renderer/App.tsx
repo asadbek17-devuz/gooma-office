@@ -136,6 +136,19 @@ function AppInner({ reset }: { reset: () => void }) {
     void bridge.send({ type: paused ? 'project.resume' : 'project.pause', projectId: p.id });
     setStatusOv((o) => ({ ...o, [p.id]: paused ? 'running' : 'paused' }));
   }, [statusOf]);
+  const removeProject = useCallback((p: Project) => {
+    void bridge.send({ type: 'project.delete', projectId: p.id });
+    setProjects((cur) => cur.filter((x) => x.id !== p.id));
+    setOpenIds((ids) => ids.filter((x) => x !== p.id));
+    setActiveId((a) => (a === p.id ? null : a));
+    setScreen('projects');
+  }, []);
+  const relocateProject = useCallback(async (p: Project) => {
+    const dir = (await window.gooma?.os?.pickFolder()) ?? null;
+    if (!dir) return;
+    await bridge.send({ type: 'project.relocate', projectId: p.id, path: dir });
+    void refresh();
+  }, [refresh]);
   const bulk = (run: boolean) => {
     void bridge.send({ type: run ? 'projects.runAll' : 'projects.pauseAll' });
     setStatusOv(Object.fromEntries(projects.filter((p) => statusOf(p) !== 'done').map((p) => [p.id, run ? 'running' : 'paused'])));
@@ -196,13 +209,14 @@ function AppInner({ reset }: { reset: () => void }) {
         <Office key={project.id} limits={limits} project={project} state={states[project.id] ?? initialState} buffer={buf(project.id)} sink={sink}
           paused={statusOf(project) === 'paused'} onTogglePause={() => togglePause(project)}
           approval={approval} onApprovalDone={() => setApproval(null)} onTeam={() => setScreen('projects')}
+          missing={!!live[project.id]?.missing} onDelete={() => removeProject(project)} onRelocate={() => void relocateProject(project)}
           onChoiceDone={(id, answer) => dispatch({ type: 'choice.done', pid: project.id, id, answer })} />
       </div>
     );
   }
   return <Projects limits={limits} list={projects} live={live} openIds={openIds} statusOf={statusOf} onNew={() => setScreen('team')}
     onOpen={(p) => openMany([p])} onOpenMany={openMany} onToggle={togglePause} onRunAll={() => bulk(true)} onPauseAll={() => bulk(false)}
-    onCloned={(id) => void cloned(id)} onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
+    onCloned={(id) => void cloned(id)} onDelete={removeProject} onRelocate={(p) => void relocateProject(p)} onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
     usage={Object.values(states).map((s) => s.usage?.limitUsedPct).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null ? b : Math.max(a, b)), null)} />;
   }
 }
