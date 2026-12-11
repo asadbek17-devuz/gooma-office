@@ -1,34 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { createOffice } from '@gooma/office';
-import type { ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
+import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
-import { ChoiceStepper } from '../Choice';
-import { Pause, Play, Users, SendHorizontal, X, ShieldAlert, FileText, ListChecks, Activity, SquareTerminal, Settings, Smartphone, LayoutList, ChevronDown, PanelRight, CheckCircle2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight } from 'lucide-react';
+import { Terminal } from '../Terminal';
 import type { OfficeState } from '../state';
 import { NvimPanel } from '../NvimPanel';
 import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
 import { ProgressPanel } from '../ProgressPanel';
+import { LimitPill, hhmm } from '../LimitPill';
 import { PHASES, fmtMin } from '../format';
 
-function Section({ id, icon, title, count, open, onToggle, children }: { id: string; icon: ReactNode; title: string; count?: number; open: boolean; onToggle: (id: string) => void; children: ReactNode }) {
-  return (
-    <section className={'acc' + (open ? ' open' : '')}>
-      <button type="button" className="acch" aria-expanded={open} onClick={() => onToggle(id)}>
-        <span className="ih">{icon}{title}</span>
-        {count !== undefined && count > 0 && <span className="cbadge">{count}</span>}
-        <ChevronDown size={16} className="chev" />
-      </button>
-      <div className="accb"><div className="acci">{children}</div></div>
-    </section>
-  );
-}
-
+const SW_KEY = 'gooma.sidebar.w';
+const clampW = (n: number) => Math.min(720, Math.max(360, Math.round(n)));
 type Handle = Awaited<ReturnType<typeof createOffice>>;
 interface Props {
   project: Project;
+  limits: ClaudeLimits | null;
   state: OfficeState;
   buffer: OfficeEvent[];
   sink: { current: ((e: OfficeEvent) => void) | null };
@@ -37,12 +27,11 @@ interface Props {
   approval: ApprovalRequest | null;
   onApprovalDone: () => void;
   onTeam: () => void;
-  onChoiceDone: (id: string) => void;
+  onChoiceDone: (id: string, answer?: string) => void;
 }
 
-export function Office({ project, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
+export function Office({ project, limits, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState('');
   const [drawer, setDrawer] = useState<string | null>(null);
   const [nvAvail, setNvAvail] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -52,9 +41,7 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
   const [pgOpen, setPgOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [side, setSide] = useState(false);
-  const [decided, setDecided] = useState<{ id: string; q: string; a: string }[]>([]);
-  const [secs, setSecs] = useState<Record<string, boolean>>({ pm: true, dec: false, rep: false, tasks: false, feed: false });
-  const toggle = (id: string) => setSecs((m) => ({ ...m, [id]: !m[id] }));
+  const [sw, setSw] = useState(() => clampW(Number(localStorage.getItem(SW_KEY)) || 460));
   const nvReady = nvAvail && nvOn;
 
   useEffect(() => { void bridge.nvim?.available().then(setNvAvail).catch(() => {}); }, []);
@@ -73,6 +60,7 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
     return () => window.removeEventListener('keydown', h, true);
   }, [nvReady]);
   const setEnabled = (v: boolean) => { setNvOn(v); localStorage.setItem('gooma.nvim.enabled', v ? '1' : '0'); };
+  const showToast = (m: string) => { setToast(m); setTimeout(() => setToast(''), 3500); };
   const external = () => {
     setNvOpen(false); setToast('Nvim tashqi terminalda ochildi'); setTimeout(() => setToast(''), 3500);
   };
@@ -98,10 +86,6 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const send = () => {
-    const t = text.trim(); if (!t) return;
-    void bridge.send({ type: 'user.prompt', projectId: project.id, text: t }); setText('');
-  };
   const answer = (approved: boolean) => {
     if (approval) void bridge.send({ type: 'approval.answer', requestId: approval.requestId, approved });
     onApprovalDone();
@@ -110,8 +94,8 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
   const used = Math.min(100, u?.limitUsedPct ?? 0);
   const saved = u ? Math.min(100 - used, (u.savedTokens / Math.max(1, u.inputTokens + u.outputTokens + u.savedTokens)) * 100) : 0;
   const pg = state.progress;
-  const estimating = !!pg && (pg.phase === 'planning' || pg.phase === 'architecture' || (pg.remainingMin <= 0 && pg.progress < 100));
   const ag = drawer ? state.agents[drawer] : undefined;
+  const estimating = !!pg && (pg.phase === 'planning' || pg.phase === 'architecture' || (pg.remainingMin <= 0 && pg.progress < 100));
 
   return (
     <div className="office">
@@ -121,6 +105,7 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
           <div className="bar"><i className="used" style={{ width: used + '%' }} /><i className="saved" style={{ width: saved + '%' }} /></div>
           <span className="tiny">{Math.round(used)}% ishlatildi{u ? ` · ${u.savedTokens.toLocaleString()} tejaldi` : ''}</span>
         </div>
+        <LimitPill limits={limits} />
         <button className={'ppill' + (pgOpen ? ' on' : '')} title="Progress" onClick={() => setPgOpen((v) => !v)}>
           <LayoutList size={16} />
           {state.progress ? <><span>{PHASES.find(([id]) => id === state.progress!.phase)?.[1]}</span><b>{Math.round(state.progress.progress)}%</b>
@@ -143,48 +128,34 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
         </button>
         <UserMenu />
       </header>
+      {limits && (limits.status === 'rejected' || limits.fiveHour?.status === 'rejected' || limits.sevenDay?.status === 'rejected') && (() => {
+        const w = limits.fiveHour?.status === 'rejected' ? limits.fiveHour : limits.sevenDay?.status === 'rejected' ? limits.sevenDay : limits.fiveHour ?? limits.sevenDay;
+        return <div className="limban" role="alert">Limit tugadi{w ? ` — ${hhmm(w.resetsAt)} da avtomatik davom etadi` : ''}</div>;
+      })()}
       {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
-      <div className="body">
+      <div className="body" style={{ '--sw': sw + 'px' } as React.CSSProperties}>
         <div className="canvas" ref={box}>
           {pgOpen && <ProgressPanel progress={state.progress} tasks={state.tasks} onClose={() => setPgOpen(false)} />}
           {toast && <div className="toast">{toast}</div>}
           {nvOpen && <NvimPanel cwd={project.path} onClose={() => setNvOpen(false)} onExternal={external} />}
         </div>
         {side && <div className="scrim" onClick={() => setSide(false)} />}
-        <aside className={side ? 'show' : ''}>
-          {state.choices.length > 0 && (
-            <ChoiceStepper choices={state.choices} onPick={(c, optionId, custom) => {
-              void bridge.send({ type: 'pm.choose', projectId: project.id, choiceId: c.id, optionId, custom });
-              const a = custom ?? c.options.find((o) => o.id === optionId)?.title ?? '';
-              setDecided((d) => [{ id: c.id, q: c.question, a }, ...d].slice(0, 20));
-              onChoiceDone(c.id);
+        <aside className={side ? 'show' : ''} aria-label="PM terminal">
+          <div className="sresize" role="separator" aria-orientation="vertical" aria-label="Panel kengligi" aria-valuemin={360} aria-valuemax={720} aria-valuenow={sw} tabIndex={0}
+            onPointerDown={(e) => {
+              e.preventDefault(); const x0 = e.clientX, w0 = sw; const el = e.currentTarget; el.setPointerCapture(e.pointerId);
+              const mv = (ev: PointerEvent) => setSw(clampW(w0 + x0 - ev.clientX));
+              const up = (ev: PointerEvent) => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); localStorage.setItem(SW_KEY, String(clampW(w0 + x0 - ev.clientX))); };
+              el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+            }}
+            onDoubleClick={() => { setSw(460); localStorage.setItem(SW_KEY, '460'); }}
+            onKeyDown={(e) => {
+              const d = e.key === 'ArrowLeft' ? 24 : e.key === 'ArrowRight' ? -24 : 0; if (!d) return;
+              e.preventDefault(); const w = clampW(sw + d); setSw(w); localStorage.setItem(SW_KEY, String(w));
             }} />
-          )}
-          {decided.length > 0 && (
-            <Section id="dec" icon={<CheckCircle2 size={16} />} title="Qarorlar" count={decided.length} open={secs.dec} onToggle={toggle}>
-              {decided.map((d) => <div className="dchip" key={d.id}><span className="tiny muted">{d.q}</span><b>Tanlandi: {d.a}</b></div>)}
-            </Section>
-          )}
-          <Section id="rep" icon={<FileText size={16} />} title="PM hisoboti" count={state.report?.summary.length} open={secs.rep} onToggle={toggle}>
-            {state.report ? (<>
-              <ul className="rlist">{state.report.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
-              {state.report.needsFromUser.length > 0 && <div className="needs"><b>Sizdan kerak:</b><ul className="rlist">{state.report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></div>}
-            </>) : <p className="tiny muted">Hisobot hali yo'q</p>}
-          </Section>
-          <Section id="tasks" icon={<ListChecks size={16} />} title="Kvestlar" count={state.tasks.length} open={secs.tasks} onToggle={toggle}>
-            {state.tasks.length === 0 && <p className="tiny muted">Vazifalar yo'q</p>}
-            {state.tasks.map((t) => (
-              <div className="task" key={t.id}>
-                <div className="rhead"><span>{t.title}</span><span className="tiny muted">{t.progress}%</span></div>
-                <div className="bar thin"><i className={'used ' + t.status} style={{ width: t.progress + '%' }} /></div>
-              </div>
-            ))}
-          </Section>
-          <Section id="feed" icon={<Activity size={16} />} title="Faollik" count={state.feed.length} open={secs.feed} onToggle={toggle}>
-            {state.feed.map((f, i) => (
-              <div className="fi" key={i}><b style={{ color: f.color }}>{f.who}</b> {f.text}</div>
-            ))}
-          </Section>
+          <Terminal project={project} state={state} limits={limits} paused={paused} approval={approval}
+            onTogglePause={onTogglePause} onTeam={onTeam} toast={showToast}
+            onAnswerApproval={answer} onChoiceDone={onChoiceDone} />
         </aside>
         {drawer && (
           <div className="drawer">
@@ -195,19 +166,6 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
           </div>
         )}
       </div>
-      <form className="prompt" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="PM ga oddiy yozing — masalan: savatga promo-kod qo‘sh" />
-        <button className="btn primary" type="submit">PM ga yuborish<SendHorizontal size={18} /></button>
-      </form>
-      {approval && (
-        <div className="modal"><div className="card">
-          <h2 className="ih"><ShieldAlert size={22} color="#FF8A5C" />Ruxsat so‘ralmoqda</h2>
-          <p className="tiny muted">{approval.agentId}</p>
-          <pre className="mono">{approval.action}</pre>
-          <p>{approval.reason}</p>
-          <div className="row"><button className="btn" onClick={() => answer(false)}>Rad etish</button><button className="btn primary" onClick={() => answer(true)}>Ruxsat berish</button></div>
-        </div></div>
-      )}
     </div>
   );
 }

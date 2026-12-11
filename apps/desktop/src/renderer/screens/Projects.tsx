@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import type { Project, ProjectLiveStatus } from '@gooma/shared';
+import type { ClaudeLimits, Project, ProjectLiveStatus } from '@gooma/shared';
 import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
+import { LimitPill } from '../LimitPill';
 import { Logo } from '../Logo';
 import { PHASES, fmtMin } from '../format';
 import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck } from 'lucide-react';
@@ -11,11 +12,12 @@ interface Props {
   list: Project[]; live: Record<string, ProjectLiveStatus>; openIds: string[];
   statusOf: (p: Project) => Project['status'];
   usage: number | null;
+  limits: ClaudeLimits | null;
   onNew: () => void; onOpen: (p: Project) => void; onOpenMany: (ps: Project[]) => void;
   onToggle: (p: Project) => void; onRunAll: () => void; onPauseAll: () => void; onBack?: () => void; onAdmin?: () => void;
 }
 
-export function Projects({ list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin }: Props) {
+export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin }: Props) {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const running = list.filter((p) => statusOf(p) === 'running');
@@ -28,9 +30,10 @@ export function Projects({ list, live, openIds, statusOf, usage, onNew, onOpen, 
         <header className="top">
           <Logo size={30} />
           <div className="row">
+            <LimitPill limits={limits} />
             {onBack && <button className="btn" onClick={onBack}><ArrowLeft size={16} />Ofisga qaytish</button>}
-            <button className="btn" onClick={onRunAll}><Play size={16} />Barchasini ishga tushirish</button>
-            <button className="btn" onClick={onPauseAll}><Pause size={16} />Barchasini pauza</button>
+            {list.length >= 2 && <button className="btn" onClick={onRunAll}><Play size={16} />Barchasini ishga tushirish</button>}
+            {list.length >= 2 && <button className="btn" onClick={onPauseAll}><Pause size={16} />Barchasini pauza</button>}
             <button className="btn" onClick={() => setPhoneOpen(true)}><Smartphone size={16} />Telefon</button>
             {onAdmin && <button className="btn" onClick={onAdmin}><ShieldCheck size={16} />Boshqaruv paneli</button>}
             <button className="btn primary" onClick={onNew}><Plus size={16} />Yangi loyiha</button>

@@ -81,7 +81,14 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
       if (await commitWorktree(cwd, `${agent.info.name}: ${task.title}`)) {
         const m = await mergeAgentBranch(proj.path, `gooma/${id}`);
         if (m.ok) ctx.feed('Tizim', `${agent.info.name} ishi asosiy papkaga qo'shildi`, '#5ED39A');
-        else ctx.feed('Tizim', `Ziddiyat: ${agent.info.name} ishi qo'shilmadi — integratsiya kerak`, '#FF8A5B');
+        else {
+          ctx.feed('Tizim', `Ziddiyat: ${agent.info.name} ishi qo'shilmadi — integratsiya kerak`, '#FF8A5B');
+          const open = (await ctx.db.listTasks(proj.id)).some((t) => t.role === 'integration' && ['queued', 'in_progress'].includes(t.status));
+          if ([...ctx.agents.values()].some((a) => a.info.role === 'integration') && !open) {
+            const it = await ctx.db.createTask({ projectId: proj.id, title: `Integratsiya: ${task.title}`, role: 'integration', prompt: `gooma/${id} branchini asosiy branchga qo'shishda ziddiyat chiqdi. Ziddiyatni ma'noni saqlagan holda hal qiling.`, dependsOn: [], estimateMin: 0 });
+            ctx.emit({ type: 'task.created', task: it }); ctx.progress.noteTask(it); ctx.scheduler.kick();
+          }
+        }
       }
     } catch (e: any) { ctx.feed('Tizim', `Commit/merge xatosi: ${String(e?.message ?? e).slice(0, 160)}`, '#FF8A5B'); }
   }

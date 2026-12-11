@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -104,6 +104,13 @@ async function endSession() {
 function registerIpc() {
   const h = <A extends unknown[], R>(ch: string, fn: (...a: A) => R | Promise<R>) =>
     ipcMain.handle(ch, async (_e, ...a) => { requireUser(); return fn(...(a as A)); });
+
+  h('gooma:os.homeDir', () => app.getPath('home'));
+  h('gooma:dialog.pickFolder', async () => {
+    const o = { properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
+    const r = win ? await dialog.showOpenDialog(win, o) : await dialog.showOpenDialog(o);
+    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+  });
 
   // users.* — kirishsiz ishlaydi
   ipcMain.handle('gooma:users.hasUsers', async () => (await getAuth()).hasUsers());

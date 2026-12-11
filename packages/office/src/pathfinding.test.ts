@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGrid, findPath, walkableAt, type Point } from './pathfinding';
+import { buildGrid, findPath, nearestFreePoint, walkableAt, type Point } from './pathfinding';
 import { ROOMS, buildOfficeGrid, DESK_SLOTS, LIBRARY_SPOTS } from './layout';
 
 describe('findPath', () => {
@@ -44,5 +44,16 @@ describe('office grid', () => {
   it('rooms are walled (path from pm to dev uses doors)', () => {
     const p = findPath(g, DESK_SLOTS.pm[0].seat, DESK_SLOTS.dev[0].seat)!;
     expect(p.length).toBeGreaterThan(1);
+  });
+});
+
+describe('nearestFreePoint', () => {
+  const g = buildGrid(200, 200, 10, []);
+  it('keeps free target, otherwise picks a free tile nearby', () => {
+    const t = { x: 100, y: 100 };
+    expect(nearestFreePoint(g, t, [])).toEqual(t);
+    const p = nearestFreePoint(g, t, [{ x: 100, y: 100 }, { x: 105, y: 100 }]);
+    expect(Math.hypot(p.x - 100, p.y - 100)).toBeGreaterThanOrEqual(28);
+    expect(walkableAt(g, p)).toBe(true);
   });
 });

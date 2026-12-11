@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { MODEL_IDS, type ModelTier, type PermissionMode, type RoleId, type TeamConfig } from '@gooma/shared';
+import { MODEL_IDS, type ClaudeLimits, type ModelTier, type PermissionMode, type RoleId, type TeamConfig } from '@gooma/shared';
 
 export interface RunSpec {
   prompt: string;
@@ -17,6 +17,7 @@ export interface Usage { input: number; output: number; cacheRead: number }
 export type RunEvent =
   | { kind: 'session'; sessionId: string }
   | { kind: 'text'; text: string }
+  | { kind: 'limits'; limits: ClaudeLimits }
   | { kind: 'tool'; name: string; input: Record<string, unknown> }
   | { kind: 'result'; text: string; isError: boolean; usage: Usage; turns: number; denials: { tool: string; input: Record<string, unknown> }[] };
 export interface Runner { run(spec: RunSpec, signal?: AbortSignal): AsyncGenerator<RunEvent> }
@@ -58,6 +59,15 @@ export function parseLine(line: string): RunEvent[] {
       if (b.type === 'text' && b.text) out.push({ kind: 'text', text: b.text });
       else if (b.type === 'tool_use') out.push({ kind: 'tool', name: b.name, input: b.input ?? {} });
     }
+  } else if (j.type === 'rate_limit_event' && j.rate_limit_info) {
+    const info = j.rate_limit_info; const uw = info.unifiedWindows ?? {};
+    const win = (w: any, fallbackType: string) => {
+      const src = w ?? (info.rateLimitType === fallbackType ? info : undefined);
+      if (!src || typeof (src.resetsAt) !== 'number') return undefined;
+      return { utilization: Number(src.utilization ?? info.utilization ?? 0), resetsAt: src.resetsAt, status: String(src.status ?? info.status ?? 'allowed') };
+    };
+    const fiveHour = win(uw.five_hour, 'five_hour'); const sevenDay = win(uw.seven_day, 'seven_day');
+    if (fiveHour || sevenDay) out.push({ kind: 'limits', limits: { fiveHour, sevenDay, status: String(info.status ?? 'allowed'), updatedAt: Date.now() } });
   } else if (j.type === 'result') {
     const u = j.usage ?? {};
     out.push({
@@ -70,15 +80,28 @@ export function parseLine(line: string): RunEvent[] {
   return out;
 }
 
+const liveChildren = new Set<import('node:child_process').ChildProcess>();
+function killTree(child: import('node:child_process').ChildProcess, sig: NodeJS.Signals): void {
+  try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, sig); else child.kill(sig); } catch { try { child.kill(sig); } catch { /* allaqachon tugagan */ } }
+}
+/** SIGTERM, 3 soniyadan keyin ham tirik bo'lsa SIGKILL. */
+function terminate(child: import('node:child_process').ChildProcess): void {
+  killTree(child, 'SIGTERM');
+  const t = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) killTree(child, 'SIGKILL'); }, 3000); t.unref?.();
+}
+process.once('exit', () => { for (const c of liveChildren) killTree(c, 'SIGKILL'); });
+
 export function createClaudeRunner(bin = 'claude', extraEnv?: Record<string, string>): Runner {
   return {
     async *run(spec, signal) {
-      const child = spawn(bin, buildArgs(spec), { cwd: spec.cwd, env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(bin, buildArgs(spec), { cwd: spec.cwd, env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' }); // alohida guruh: butun daraxtni o'ldirish uchun
+      liveChildren.add(child); child.once('close', () => liveChildren.delete(child));
       let stderr = ''; let spawnErr: Error | undefined; let gotResult = false;
       child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
       child.on('error', (e) => { spawnErr = e; });
       const closed = new Promise<number | null>((res) => child.on('close', res));
-      const onAbort = () => child.kill('SIGTERM');
+      const onAbort = () => terminate(child);
+      if (signal?.aborted) onAbort();
       signal?.addEventListener('abort', onAbort);
       try {
         for await (const line of createInterface({ input: child.stdout })) {
@@ -91,7 +114,7 @@ export function createClaudeRunner(bin = 'claude', extraEnv?: Record<string, str
         }
       } finally {
         signal?.removeEventListener('abort', onAbort);
-        if (child.exitCode === null) child.kill('SIGTERM');
+        if (child.exitCode === null) terminate(child);
       }
     },
   };

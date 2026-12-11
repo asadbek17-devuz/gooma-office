@@ -30,6 +30,9 @@ export class Robot {
   private onArrive?: () => void;
   private fade = 1; // maqsad alpha
   private fadeCb?: () => void;
+  private tag = new Container();
+  private delay = 0;
+  private tagTarget = 0;
 
   constructor(readonly id: string, name: string, colorHex: string) {
     this.color = hexNum(colorHex);
@@ -54,7 +57,7 @@ export class Robot {
     const pill = new Graphics().roundRect(-pw / 2, 0, pw, ph, 7).fill({ color: 0x0f0e0d, alpha: 0.9 }).stroke({ width: 1, color: 0x3a332d });
     tagText.position.set(-pw / 2 + 14, 1.5);
     this.dot.position.set(-pw / 2 + 7, ph / 2);
-    const tag = new Container();
+    const tag = this.tag;
     tag.position.set(0, 4);
     tag.addChild(pill, tagText, this.dot);
 
@@ -77,10 +80,21 @@ export class Robot {
     if (s !== 'error') this.drawEyes('open');
     this.dot.clear().circle(0, 0, 3).fill(STATUS_DOT[s]);
   }
-  say(text: string | undefined, sticky = false): void { text ? this.bubble.show(text, sticky) : this.bubble.hide(); }
+  say(text: string | undefined, sticky = false): void { text ? this.bubble.show(friendly(text), sticky) : this.bubble.hide(); }
+  /** Yurish yo'nalishi (birlik vektor) yoki null. */
+  get heading(): Point | null {
+    const n = this.path[0];
+    if (!n) return null;
+    const d = Math.hypot(n.x - this.x, n.y - this.y);
+    return d > 0.01 ? { x: (n.x - this.x) / d, y: (n.y - this.y) / d } : null;
+  }
+  get walking(): boolean { return this.path.length > 0 && this.delay <= 0; }
+  nudge(dx: number, dy: number): void { this.view.position.set(this.x + dx, this.y + dy); this.view.zIndex = this.y; }
+  setTagLevel(n: number): void { this.tagTarget = n * 15; }
 
   followPath(path: Point[], onArrive?: () => void): void {
     this.path = path.slice();
+    this.delay = path.length ? hash01(this.id) * 0.6 : 0;
     this.onArrive = onArrive;
     if (!path.length) { this.speed = 0; const cb = onArrive; this.onArrive = undefined; cb?.(); }
   }
@@ -112,7 +126,8 @@ export class Robot {
     // harakat (tezlanish/sekinlashish bilan)
     let bob = 0;
     let tilt = 0;
-    if (this.path.length) {
+    if (this.path.length && this.delay > 0) this.delay -= dt;
+    if (this.path.length && this.delay <= 0) {
       let remaining = 0;
       let px = this.x, py = this.y;
       for (const p of this.path) { remaining += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
@@ -138,6 +153,7 @@ export class Robot {
       }
     }
     if (this.status !== 'thinking') this.ball.alpha = 1;
+    this.tag.y += (4 + this.tagTarget - this.tag.y) * Math.min(1, dt * 10);
     this.upper.y = bob;
     this.upper.rotation = tilt;
     // ko'z: pirpirash / xato
@@ -145,4 +161,35 @@ export class Robot {
     else if (this.blinkT > 0) { this.blinkT -= dt; if (this.blinkT <= 0) this.drawEyes('open'); }
     else if ((this.nextBlink -= dt) <= 0) { this.nextBlink = 2 + Math.random() * 4; this.blinkT = 0.13; this.drawEyes('blink'); }
   }
+}
+
+function hash01(s: string): number {
+  let h = 0;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h % 100) / 100;
+}
+
+const QUOTE = /["'`]/g;
+/** Uzun asbob/buyruq matnlarini do'stona qisqa gapga aylantiradi (to'liq matn Faollik lentasida). */
+export function friendly(text: string, max = 28): string {
+  const t = text.trim();
+  const m = /^(Buyruq|Bash|Command)\s*:\s*(.*)$/i.exec(t);
+  let out = t;
+  if (m) {
+    const c = m[2];
+    if (/\b(test|vitest|jest|pytest|playwright)\b/i.test(c)) out = 'Test ishga tushirdi';
+    else if (/\b(grep|rg|find|ls|fd|locate)\b/.test(c)) out = 'Qidiryapti';
+    else if (/\b(cat|head|tail|sed|less)\b/.test(c)) out = 'Fayl o‘qiyapti';
+    else if (/\b(build|tsc|vite|webpack)\b/.test(c)) out = 'Build qilyapti';
+    else if (/\b(install|add)\b/.test(c)) out = 'Paket o‘rnatyapti';
+    else if (/\bgit\b/.test(c)) out = 'Git bilan ishlayapti';
+    else out = 'Buyruq bajaryapti';
+  } else {
+    const f = /^(Read|O‘qimoqda|Fayl o‘qiyapti|Edit|Write|Yozmoqda|Fayl yozyapti)\s*:?\s*(.*)$/i.exec(t);
+    if (f && f[2]) {
+      const base = f[2].replace(QUOTE, '').split('/').pop() ?? '';
+      out = (/^(read|o‘qimoqda|fayl o‘qiyapti)/i.test(f[1]) ? 'Fayl o‘qiyapti: ' : 'Fayl yozyapti: ') + base;
+    }
+  }
+  return out.length > max ? out.slice(0, max - 1) + '…' : out;
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ROLES, type RoleId } from '@gooma/shared';
+import { isSimpleRequest } from './architect.js';
 import type { RunEvent, RunSpec, Runner } from './claude-runner.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -10,7 +11,8 @@ const FILES: Partial<Record<RoleId, string[]>> = {
 
 function planJson(spec: RunSpec): string {
   const team = spec.meta?.team ?? {};
-  const has = (r: RoleId) => (team[r] ?? 0) > 0;
+  const simple = isSimpleRequest(spec.meta?.request ?? spec.prompt);
+  const has = (r: RoleId) => (team[r] ?? 0) > 0 && !(simple && (r === 'backend' || r === 'server'));
   const tasks: { title: string; role: RoleId; prompt: string; dependsOn: number[] }[] = [];
   if (has('backend')) tasks.push({ title: 'API va ma\'lumotlar bazasi', role: 'backend', prompt: 'Mahsulotlar va buyurtmalar uchun REST API va PostgreSQL sxemasini yozing.', dependsOn: [] });
   if (has('frontend')) tasks.push({ title: 'Do\'kon interfeysi', role: 'frontend', prompt: 'Mahsulotlar ro\'yxati va savat sahifasini yozing.', dependsOn: has('backend') ? [0] : [] });
@@ -26,6 +28,14 @@ function planJson(spec: RunSpec): string {
 }
 
 function architectJson(spec: RunSpec): string {
+  if (isSimpleRequest(spec.meta?.request)) {
+    const t = (title: string, role: RoleId, estimateMin: number, dependsOn: number[] = []) => ({ title, role, estimateMin, dependsOn, prompt: `${title}. Maqsad, fayllar va qabul mezonlari arxitektura hujjatiga mos.` });
+    const modules = [
+      { name: 'Hisoblash mantiqi', description: 'Arifmetik amallar', layer: 'UI', ownerRole: 'frontend', estimateMin: 10, dependsOn: [], tasks: [t('Hisoblash funksiyalari' + (spec.prompt.includes('FAIL_TEST') ? ' FAIL_TEST' : ''), 'frontend', 10)] },
+      { name: 'Sahifa', description: 'Kalkulyator sahifasi va uslublari', layer: 'UI', ownerRole: 'frontend', estimateMin: 20, dependsOn: [0], tasks: [t('Sahifa va tugmalar', 'frontend', 12), t('Uslublar', 'designer', 8, [0])] },
+    ];
+    return '```json\n' + JSON.stringify({ modules }) + '\n```';
+  }
   const decisions = (spec.prompt.match(/^- .+ -> .+$/gm) ?? []).join('\n');
   const note = decisions ? `\n\nFoydalanuvchi qarorlari:\n${decisions}` : '';
   const t = (title: string, role: RoleId, estimateMin: number, dependsOn: (number | string)[] = [], extra = '') => ({ title, role, estimateMin, dependsOn, prompt: `${title}. Maqsad, fayllar va qabul mezonlari arxitektura hujjatiga mos.${extra}${note}` });
@@ -53,6 +63,7 @@ function fakeText(spec: RunSpec): string {
 }
 
 /** Sinov uchun: har bir run() chaqiruvida claudeEnv shu massivga yoziladi. */
+let limitRuns = 0;
 export const fakeRunEnvs: Record<string, string>[] = [];
 export function createFakeRunner(delayMs = 5, claudeEnv?: Record<string, string>): Runner {
   return {
@@ -60,6 +71,12 @@ export function createFakeRunner(delayMs = 5, claudeEnv?: Record<string, string>
       if (claudeEnv) fakeRunEnvs.push({ ...claudeEnv });
       const sid = spec.sessionId ?? 'fake-' + createHash('sha1').update(spec.role + spec.prompt + Math.random()).digest('hex').slice(0, 10);
       yield { kind: 'session', sessionId: sid };
+      if (limitRuns++ % 3 === 0) {
+        const now = Date.now(); const u = Math.min(0.85, 0.2 + limitRuns * 0.004);
+        yield { kind: 'limits', limits: { status: 'allowed', updatedAt: now,
+          fiveHour: { utilization: u, resetsAt: Math.floor(now / 1000) + 3 * 3600, status: 'allowed' },
+          sevenDay: { utilization: Math.min(0.8, u * 0.8), resetsAt: Math.floor(now / 1000) + 3 * 86400, status: 'allowed' } } };
+      }
       let turns = 1;
       if (spec.purpose === 'architecture') {
         yield { kind: 'text', text: 'Arxitekturani loyihalayapman.' }; await sleep(delayMs);
@@ -80,7 +97,8 @@ export function createFakeRunner(delayMs = 5, claudeEnv?: Record<string, string>
       if (signal?.aborted) return;
       const text = fakeText(spec);
       yield { kind: 'text', text };
-      yield { kind: 'result', text, isError: false, turns, denials: [], usage: { input: 1200 + spec.prompt.length / 4 | 0, output: 400, cacheRead: 800 } };
+      const failTest = spec.role === 'tester' && spec.purpose === 'task' && spec.prompt.includes('FAIL_TEST');
+      yield { kind: 'result', text: failTest ? 'Testlar yiqildi (dry-run)' : text, isError: failTest, turns, denials: [], usage: { input: 1200 + spec.prompt.length / 4 | 0, output: 400, cacheRead: 800 } };
     },
   };
 }

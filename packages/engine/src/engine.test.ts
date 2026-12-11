@@ -7,10 +7,45 @@ import { normalizeArchitecture } from './architect.js';
 import { buildArgs, parseLine } from './claude-runner.js';
 import { createEngineInternal, type EngineInternal } from './engine.js';
 import { extractJson, normalizePlan } from './pm.js';
+import { Speed, etaMinutes } from './progress.js';
 import { LoopGuard, Saver } from './saver.js';
 import { mapRunEvent } from './events.js';
 
 const URL = process.env.GOOMA_TEST_DATABASE_URL ?? 'postgres://localhost:5432/gooma_test';
+
+describe('limitlar, ETA, reja hajmi', () => {
+  it('parseLine: rate_limit_event', () => {
+    const line = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796983200,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.55,"resetsAt":1796983200,"status":"allowed"},"seven_day":{"utilization":0.44,"resetsAt":1797422400,"status":"allowed"}}}}';
+    const [ev] = parseLine(line);
+    expect(ev.kind).toBe('limits');
+    if (ev.kind === 'limits') { expect(ev.limits.fiveHour).toEqual({ utilization: 0.55, resetsAt: 1796983200, status: 'allowed' }); expect(ev.limits.sevenDay?.utilization).toBe(0.44); expect(ev.limits.status).toBe('allowed'); }
+  });
+  it('Speed: boshlang\'ich 0.08, o\'rganadi va qisqartiriladi', () => {
+    const s = new Speed(); expect(s.factor).toBe(0.08);
+    for (let i = 0; i < 20; i++) s.learn(4.5, 84);
+    expect(s.factor).toBeGreaterThan(0.04); expect(s.factor).toBeLessThan(0.07);
+    for (let i = 0; i < 50; i++) s.learn(0, 10); expect(s.factor).toBeGreaterThanOrEqual(0.02);
+    for (let i = 0; i < 50; i++) s.learn(1000, 10); expect(s.factor).toBeLessThanOrEqual(1.5);
+  });
+  it('etaMinutes: parallellik, zanjir, 12 soat chegarasi', () => {
+    const mk = (id: string, remaining: number, dependsOn: string[] = []) => ({ id, remaining, dependsOn });
+    expect(etaMinutes([], 0.08, 4)).toBe(0);
+    expect(etaMinutes([mk('a', 100), mk('b', 100), mk('c', 100), mk('d', 100)], 0.1, 4)).toBe(10);
+    expect(etaMinutes([mk('a', 100), mk('b', 100, ['a']), mk('c', 100, ['b'])], 0.1, 3)).toBe(30);
+    expect(etaMinutes([mk('a', 100000)], 1, 1)).toBe(720);
+  });
+  it('normalizeArchitecture: modulga <=6, jami <=30, oddiy so\'rovda backend tashlanadi', () => {
+    const tasks = (n: number, role = 'frontend') => Array.from({ length: n }, (_, i) => ({ title: `t${i}`, role, prompt: 'p', estimateMin: 5 }));
+    const raw = { modules: Array.from({ length: 8 }, (_, i) => ({ name: `m${i}`, layer: 'UI', ownerRole: 'frontend', tasks: tasks(10) })) };
+    const mods = normalizeArchitecture(raw, { frontend: 2, backend: 1 });
+    expect(mods.every((m) => m.tasks.length <= 6)).toBe(true);
+    expect(mods.reduce((a, m) => a + m.tasks.length, 0)).toBe(30);
+    const raw2 = { modules: [{ name: 'UI', layer: 'UI', tasks: [...tasks(2), ...tasks(2, 'backend'), ...tasks(1, 'server')] }] };
+    const simple = normalizeArchitecture(raw2, { frontend: 1, backend: 1, server: 1 }, 'oddiy kalkulyator sahifa qil');
+    expect(simple[0].tasks.map((t) => t.role)).toEqual(['frontend', 'frontend']);
+    expect(normalizeArchitecture(raw2, { frontend: 1, backend: 1, server: 1 }, 'kalkulyator va backend api')[0].tasks.length).toBe(5);
+  });
+});
 
 describe('birliklar', () => {
   it('extractJson: qo\'rg\'on va ortiqcha matn', () => {
@@ -100,12 +135,65 @@ describe('dry-run pipeline', () => {
     expect(events.some((e) => e.type === 'memory.read' && e.pct === 100)).toBe(true);
     expect(events.some((e) => e.type === 'agent.move' && e.to === 'library')).toBe(true);
     expect(events.some((e) => e.type === 'usage')).toBe(true);
+    expect(events.some((e) => e.type === 'usage')).toBe(true);
+    const lim = events.filter((e): e is Extract<OfficeEvent, { type: 'limits' }> => e.type === 'limits');
+    expect(lim.length).toBeGreaterThan(0); expect(lim.length).toBeLessThan(5);
+    expect(engine.limits()?.fiveHour?.utilization).toBeGreaterThan(0);
     expect(events.some((e) => e.type === 'report')).toBe(true);
     expect(readdirSync(join(dir, 'docs', 'reports')).length).toBeGreaterThan(0);
     expect(readFileSync(join(dir, 'docs', 'LOYIHA.md'), 'utf8')).toContain('bajarildi');
     expect(existsSync(join(dir, '.gooma', 'worktrees', 'backend-1'))).toBe(true);
     const agents = await engine.db.listAgents(pid);
     expect(agents.find((a) => a.id === 'backend-1')?.sessionId).toMatch(/^fake-/);
+  }, 30000);
+});
+
+describe('oddiy so\'rov: kichik reja', () => {
+  it('kalkulyator, to\'liq jamoa: <=8 vazifa, xavfsizlik va integratsiya yo\'q', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gooma-simple-'));
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, choiceTimeoutMs: 50, onEvent: () => {} });
+    const p = await eng.db.createProject({ name: 'calc', path: dir, team: defaultTeam(), reportInterval: 'on_task_done' });
+    try {
+      await eng.send({ type: 'project.open', projectId: p.id });
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: 'oddiy kalkulyator sahifa qil' });
+      await eng.idle();
+      const tasks = await eng.db.listTasks(p.id);
+      expect(tasks.length).toBeGreaterThan(0); expect(tasks.length).toBeLessThanOrEqual(8);
+      expect(tasks.some((t) => t.role === 'security' || t.role === 'integration')).toBe(false);
+      expect((await eng.db.listModules(p.id)).length).toBeLessThanOrEqual(4);
+      expect(tasks.every((t) => t.status === 'done')).toBe(true);
+    } finally { await eng.db.deleteProject(p.id); await eng.shutdown(); }
+  }, 30000);
+});
+
+describe('byudjet va shutdown', () => {
+  it('yiqilgan test: modul boshiga ko\'pi bilan 1 tuzatish, boshqa yangi vazifa yo\'q', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gooma-fix-'));
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, choiceTimeoutMs: 50, onEvent: () => {} });
+    const p = await eng.db.createProject({ name: 'calc2', path: dir, team: defaultTeam(), reportInterval: 'on_task_done' });
+    try {
+      await eng.send({ type: 'project.open', projectId: p.id });
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: 'oddiy kalkulyator sahifa qil FAIL_TEST' });
+      await eng.idle();
+      const tasks = await eng.db.listTasks(p.id);
+      const fixes = tasks.filter((t) => t.title.startsWith('Tuzatish:'));
+      expect(fixes.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(fixes.map((t) => t.moduleId)).size).toBe(fixes.length);
+      expect(tasks.length).toBeLessThanOrEqual(10);
+      expect(tasks.some((t) => t.role === 'security')).toBe(false);
+    } finally { await eng.db.deleteProject(p.id); await eng.shutdown(); }
+  }, 30000);
+  it('shutdown: yarim qolgan vazifa keyingi ochilishda queued', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gooma-sd-'));
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, onEvent: () => {} });
+    const p = await eng.db.createProject({ name: 'sd', path: dir, team: defaultTeam(), reportInterval: 'on_task_done' });
+    const t = await eng.db.createTask({ projectId: p.id, title: 'x', role: 'frontend', prompt: 'x', dependsOn: [] });
+    await eng.db.updateTask(t.id, { status: 'in_progress', progress: 40 });
+    const eng2 = await createEngineInternal({ databaseUrl: URL, dryRun: true, onEvent: () => {} });
+    try {
+      await eng2.send({ type: 'project.pause', projectId: p.id });
+      expect((await eng2.db.listTasks(p.id)).find((x) => x.id === t.id)!.status).toBe('queued');
+    } finally { await eng2.db.deleteProject(p.id); await eng2.shutdown(); await eng.shutdown(); }
   }, 30000);
 });
 
@@ -198,10 +286,38 @@ describe('arxitektura-birinchi oqim', () => {
         const tasksEv = evs.filter((e) => e.type === 'task.updated' && e.projectId === p.id) as Extract<ScopedEvent, { type: 'task.updated' }>[];
         expect(tasksEv.every((e) => e.task.projectId === p.id)).toBe(true);
       }
-      expect(evs.filter((e) => e.projectId === undefined)).toEqual([]);
+      expect(evs.filter((e) => e.projectId === undefined && e.type !== 'limits')).toEqual([]);
       expect(eng.limiter.peak).toBeLessThanOrEqual(2); expect(eng.limiter.peak).toBeGreaterThan(0);
       expect(eng.limiter.active).toBe(0);
       expect((await eng.liveStatus()).filter((s) => ps.some((p) => p.id === s.projectId)).every((s) => s.phase === 'done')).toBe(true);
     } finally { for (const p of ps) await eng.db.deleteProject(p.id); await eng.shutdown(); }
   }, 60000);
+});
+
+describe('rejalash bosqichida foydalanuvchi xabarlari', () => {
+  it('holat savoli claude chaqirmaydi; boshla tavsiyani qo\'llaydi; qo\'shimcha talab arxitektorga boradi', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gooma-plan-'));
+    const evs: OfficeEvent[] = []; const runs: { purpose: string; prompt: string }[] = [];
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, choiceTimeoutMs: 0, onRun: (r) => runs.push({ purpose: r.purpose, prompt: r.prompt }), onEvent: (e) => evs.push(e) });
+    const p = await eng.db.createProject({ name: 'plan', path: dir, team: { ...defaultTeam(), mobile: 0, designer: 0 } });
+    const n = (pur: string) => runs.filter((r) => r.purpose === pur).length;
+    try {
+      await eng.send({ type: 'project.open', projectId: p.id });
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: "do'kon" });
+      expect(n('plan')).toBe(1);
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: 'boshladimi?' });
+      expect(n('plan')).toBe(1);
+      expect(evs.some((e) => e.type === 'feed' && e.who === 'PM' && e.text.includes('Hali boshlanmadi'))).toBe(true);
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: "admin panel ham kerak bo'ladi" });
+      expect(n('plan')).toBe(1);
+      expect(readFileSync(join(dir, 'docs', 'LOYIHA.md'), 'utf8')).toContain('## Qo‘shimcha talablar\n- admin panel ham kerak');
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: 'qilishni boshla kalkulyatorni' });
+      expect(evs.some((e) => e.type === 'feed' && e.text.includes('Tavsiya etilgan variantlar qo‘llandi'))).toBe(true);
+      await eng.idle();
+      expect(n('plan')).toBe(1);
+      expect(n('architecture')).toBe(1);
+      expect(runs.find((r) => r.purpose === 'architecture')!.prompt).toContain('admin panel ham kerak');
+      expect(evs.filter((e) => e.type === 'error')).toEqual([]);
+    } finally { await eng.db.deleteProject(p.id); await eng.shutdown(); }
+  }, 30000);
 });

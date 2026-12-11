@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ROLES, type ApprovalRequest, type ClaudeLimits, type PmChoice, type PmReport, type Project, type Task } from '@gooma/shared';
+import { Check, CheckSquare, ChevronDown, ChevronRight, Loader2, ShieldQuestion, Square, X, XSquare, ArrowDown } from 'lucide-react';
+import { bridge } from './bridge';
+import type { OfficeState, TItem } from './state';
+import { StepHeader, deriveStatus, STEPS } from './Status';
+import { hhmm, left, tone } from './LimitPill';
+import { fmtMin } from './format';
+
+// ── Slash buyruqlar ──
+const COMMANDS = [
+  { name: 'holat', desc: 'Loyiha holati qisqacha' },
+  { name: 'vazifalar', desc: 'Vazifalar ro‘yxati' },
+  { name: 'hisobot', desc: 'Oxirgi PM hisoboti' },
+  { name: 'limit', desc: 'Claude limiti' },
+  { name: 'pauza', desc: 'Loyihani to‘xtatish' },
+  { name: 'davom', desc: 'Pauzadan davom etish' },
+  { name: 'jamoa', desc: 'Jamoani sozlash' },
+  { name: 'tozalash', desc: 'Ekranni tozalash' },
+  { name: 'yordam', desc: 'Buyruqlar ro‘yxati' },
+];
+
+type Local =
+  | { kind: 'status'; lines: string[] }
+  | { kind: 'tasks'; tasks: Task[] }
+  | { kind: 'report'; report: PmReport | null }
+  | { kind: 'limits'; limits: ClaudeLimits | null }
+  | { kind: 'help' }
+  | { kind: 'hint'; text: string };
+type Row = { key: string; at: number; it: TItem } | { key: string; at: number; local: Local };
+
+const TASK_ST: Record<string, string> = { queued: 'navbatda', in_progress: 'ishda', testing: 'testda', review: 'tekshiruvda', done: 'tayyor', failed: 'xato', blocked: 'bloklangan' };
+
+function TaskIcon({ t }: { t: Task }) {
+  if (t.status === 'done') return <CheckSquare size={15} className="ti done" />;
+  if (t.status === 'failed') return <XSquare size={15} className="ti fail" />;
+  if (t.status === 'in_progress' || t.status === 'testing' || t.status === 'review') return <Loader2 size={15} className="ti run spin" />;
+  return <Square size={15} className="ti" />;
+}
+function Todo({ tasks, title = 'Vazifalar' }: { tasks: Task[]; title?: string }) {
+  const done = tasks.filter((t) => t.status === 'done').length;
+  return (
+    <div className="blk todo" role="group" aria-label={title}>
+      <div className="bhead"><b>{title}</b><span className="dim mono">({done}/{tasks.length})</span></div>
+      <ul>
+        {tasks.map((t) => (
+          <li key={t.id} className={t.status}>
+            <TaskIcon t={t} /><span className="tt">{t.title}</span>
+            {(t.status === 'in_progress' || t.status === 'failed') && <span className="dim mono">{t.status === 'failed' ? 'xato' : t.progress + '%'}</span>}
+          </li>
+        ))}
+        {tasks.length === 0 && <li className="dim">Vazifalar hali yo‘q</li>}
+      </ul>
+    </div>
+  );
+}
+
+function Report({ r, open: o0 = false }: { r: PmReport; open?: boolean }) {
+  const [open, setOpen] = useState(o0);
+  const time = new Date(r.at);
+  return (
+    <div className="blk report">
+      <button type="button" className="bhead btn0" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}<b>PM hisoboti</b>
+        <span className="dim mono">{isNaN(+time) ? '' : hhmm(time.getTime() / 1000)} · {r.summary.length} band</span>
+      </button>
+      {!open && <div className="dim prev">{r.summary[0]}</div>}
+      {open && <div className="rbody">
+        <ul>{r.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        {r.needsFromUser.length > 0 && <div className="needs"><b>Sizdan kerak:</b><ul>{r.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></div>}
+      </div>}
+    </div>
+  );
+}
+
+function Ask({ choice, answer, active, hi, onHi, onPick, onOther, customMode }: {
+  choice: PmChoice; answer?: string; active: boolean; hi: number; onHi: (i: number) => void;
+  onPick: (o: string) => void; onOther: () => void; customMode: boolean;
+}) {
+  const q = choice.question.replace(/\?$/, '');
+  if (answer !== undefined) return <div className="ans"><Check size={14} strokeWidth={3} className="ok" /><span>{q}:</span> <b>{answer || '—'}</b></div>;
+  if (!active) return <div className="ask queued"><div className="aq"><i className="bul dimb" />{choice.question}<span className="dim"> · navbatda</span></div></div>;
+  const n = choice.options.length;
+  return (
+    <div className="ask" role="listbox" aria-label={choice.question}>
+      <div className="aq"><i className="bul or" /><b>{choice.question}</b></div>
+      {choice.advice && <div className="dim adv">{choice.advice}</div>}
+      <ul>
+        {choice.options.map((o, i) => (
+          <li key={o.id}>
+            <button type="button" role="option" aria-selected={hi === i} className={'ao' + (hi === i ? ' hi' : '')}
+              onMouseEnter={() => onHi(i)} onClick={() => onPick(o.id)}>
+              <span className="n mono">{i + 1}.</span><span>{o.title}{o.recommended ? ' (Tavsiya)' : ''}</span>
+            </button>
+            {hi === i && o.detail && <div className="od dim">{o.detail}</div>}
+          </li>
+        ))}
+        {choice.allowCustom && (
+          <li>
+            <button type="button" role="option" aria-selected={hi === n} className={'ao' + (hi === n ? ' hi' : '')} onMouseEnter={() => onHi(n)} onClick={onOther}>
+              <span className="n mono">{n + 1}.</span><span>Boshqa (o‘zim yozaman)</span>
+            </button>
+            {customMode && <div className="od dim">Javobingizni pastga yozib Enter bosing · Esc bekor</div>}
+          </li>
+        )}
+      </ul>
+      <div className="dim akeys mono">↑↓ tanlash · Enter tasdiqlash · 1–{Math.min(9, n + (choice.allowCustom ? 1 : 0))} raqam</div>
+    </div>
+  );
+}
+
+type Block =
+  | { t: 'row'; row: Row }
+  | { t: 'group'; key: string; agentId: string; items: { tool?: Extract<TItem, { k: 'tool' }>; res: Extract<TItem, { k: 'res' }>[] }[] };
+
+export interface TerminalProps {
+  project: Project; state: OfficeState; limits: ClaudeLimits | null; paused: boolean;
+  approval: ApprovalRequest | null;
+  onTogglePause: () => void; onTeam: () => void; toast: (m: string) => void;
+  onAnswerApproval: (ok: boolean) => void; onChoiceDone: (id: string, answer?: string) => void;
+}
+
+export function Terminal({ project, state, limits, paused, approval, onTogglePause, onTeam, toast, onAnswerApproval, onChoiceDone }: TerminalProps) {
+  const [text, setText] = useState('');
+  const [locals, setLocals] = useState<Row[]>([]);
+  const [clearedAt, setClearedAt] = useState(0);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [hi, setHi] = useState(0);
+  const [custom, setCustom] = useState<string | null>(null);
+  const [sel, setSel] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [stuck, setStuck] = useState(true);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  const sc = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const hist = useRef<{ list: string[]; i: number; draft: string }>({ list: [], i: -1, draft: '' });
+  const seq = useRef(0);
+  const hkey = 'gooma.hist.' + project.id;
+
+  useEffect(() => {
+    try { hist.current.list = JSON.parse(localStorage.getItem(hkey) ?? '[]'); } catch { hist.current.list = []; }
+  }, [hkey]);
+  useEffect(() => { ta.current?.focus(); }, []);
+
+  const active = state.choices[0];
+  useEffect(() => { setHi(Math.max(0, active?.options.findIndex((o) => o.recommended) ?? 0)); setCustom(null); }, [active?.id]);
+
+  const ds = deriveStatus(state.progress, state.agents, state.choices.length);
+  const pg = state.progress;
+
+  const addLocal = useCallback((local: Local) => {
+    const n = ++seq.current;
+    setLocals((l) => [...l, { key: 'l' + n, at: Date.now() + n / 1000, local }].slice(-30));
+  }, []);
+
+  // ── Qatorlarni birlashtirish va guruhlash ──
+  const blocks = useMemo<Block[]>(() => {
+    const rows: Row[] = [...state.transcript.map((it) => ({ key: 't' + it.id, at: it.at, it })), ...locals]
+      .filter((r) => r.at > clearedAt).sort((a, b) => a.at - b.at);
+    const out: Block[] = [];
+    for (const row of rows) {
+      const it = 'it' in row ? row.it : null;
+      if (it && (it.k === 'tool' || it.k === 'res')) {
+        const last = out[out.length - 1];
+        if (last && last.t === 'group' && last.agentId === it.agentId) {
+          if (it.k === 'tool') last.items.push({ tool: it, res: [] });
+          else (last.items[last.items.length - 1] ??= { res: [] }).res.push(it);
+        } else out.push({ t: 'group', key: row.key, agentId: it.agentId, items: it.k === 'tool' ? [{ tool: it, res: [] }] : [{ res: [it] }] });
+      } else out.push({ t: 'row', row });
+    }
+    return out;
+  }, [state.transcript, locals, clearedAt]);
+
+  // ── Avto-scroll ──
+  useLayoutEffect(() => {
+    const el = sc.current; if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [blocks, approval, hi, open]);
+  const onScroll = () => {
+    const el = sc.current!; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+    stick.current = near; setStuck(near);
+  };
+  const toBottom = () => { const el = sc.current!; el.scrollTop = el.scrollHeight; stick.current = true; setStuck(true); };
+
+  // ── Textarea auto-grow ──
+  useLayoutEffect(() => {
+    const el = ta.current; if (!el) return;
+    el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 148) + 'px';
+  }, [text]);
+
+  const agentOf = (id: string) => {
+    const a = state.agents[id];
+    return { name: a?.name ?? id, color: a ? ROLES[a.role]?.color ?? '#9A9AA2' : '#9A9AA2' };
+  };
+
+  // ── Amallar ──
+  const pickOption = (c: PmChoice, optionId: string) => {
+    void bridge.send({ type: 'pm.choose', projectId: project.id, choiceId: c.id, optionId });
+    onChoiceDone(c.id, c.options.find((o) => o.id === optionId)?.title ?? '');
+  };
+  const pickCustom = (c: PmChoice, t: string) => {
+    void bridge.send({ type: 'pm.choose', projectId: project.id, choiceId: c.id, custom: t });
+    onChoiceDone(c.id, t); setCustom(null);
+  };
+  const startOther = () => { if (active?.allowCustom) { setCustom(active.id); setHi(active.options.length); ta.current?.focus(); } };
+
+  const run = (name: string) => {
+    switch (name) {
+      case 'holat': {
+        const done = state.tasks.filter((t) => t.status === 'done').length;
+        addLocal({ kind: 'status', lines: [
+          `Faza: ${pg ? STEPS[ds.step] : '—'} · ${Math.round(pg?.progress ?? 0)}%${pg && pg.remainingMin > 0 ? ` · ~${fmtMin(pg.remainingMin)} qoldi` : ''}`,
+          `Agentlar: ${ds.active} ta ishlayapti / ${Object.keys(state.agents).length} ta jami`,
+          `Vazifalar: ${done}/${state.tasks.length} · Savollar: ${state.choices.length} kutmoqda`,
+          paused ? 'Loyiha pauzada' : ds.line,
+        ] }); break;
+      }
+      case 'vazifalar': addLocal({ kind: 'tasks', tasks: state.tasks }); break;
+      case 'hisobot': addLocal({ kind: 'report', report: state.report }); break;
+      case 'limit': addLocal({ kind: 'limits', limits }); break;
+      case 'pauza': if (!paused) { onTogglePause(); toast('Pauza — davom etish uchun /davom'); } else addLocal({ kind: 'hint', text: 'Loyiha allaqachon pauzada' }); break;
+      case 'davom': if (paused) { onTogglePause(); toast('Davom etmoqda'); } else addLocal({ kind: 'hint', text: 'Loyiha pauzada emas' }); break;
+      case 'jamoa': onTeam(); break;
+      case 'tozalash': setClearedAt(Date.now() + 1); setLocals([]); break;
+      case 'yordam': addLocal({ kind: 'help' }); break;
+      default: addLocal({ kind: 'hint', text: `Noma’lum buyruq: /${name} — /yordam bilan ko‘ring` });
+    }
+  };
+
+  const pushHist = (t: string) => {
+    const l = hist.current.list.filter((x) => x !== t); l.push(t);
+    hist.current.list = l.slice(-50); hist.current.i = -1;
+    try { localStorage.setItem(hkey, JSON.stringify(hist.current.list)); } catch { /* ignore */ }
+  };
+  const submit = () => {
+    const t = text.trim(); if (!t) return;
+    pushHist(t); setText(''); setDismissed(false); setSel(0);
+    if (custom && active && active.id === custom) { pickCustom(active, t); return; }
+    if (t.startsWith('/')) { run(t.slice(1).split(/\s+/)[0].toLowerCase()); return; }
+    void bridge.send({ type: 'user.prompt', projectId: project.id, text: t });
+  };
+
+  const slashQ = text.startsWith('/') && !/\s/.test(text) ? text.slice(1).toLowerCase() : null;
+  const matches = slashQ !== null && !dismissed ? COMMANDS.filter((c) => c.name.startsWith(slashQ)) : [];
+  const popup = matches.length > 0;
+  const selI = Math.min(sel, Math.max(0, matches.length - 1));
+
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    const empty = text === '';
+    if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); run('tozalash'); return; }
+    if (popup) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSel((selI + 1) % matches.length); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSel((selI - 1 + matches.length) % matches.length); return; }
+      if (e.key === 'Tab') { e.preventDefault(); setText('/' + matches[selI].name + ' '); return; }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); setText(''); setSel(0); run(matches[selI].name); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setDismissed(true); return; }
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (custom) { setCustom(null); return; }
+      if (!paused) { onTogglePause(); toast('Pauza — davom etish uchun /davom'); }
+      return;
+    }
+    if (empty && active) {
+      const n = active.options.length + (active.allowCustom ? 1 : 0);
+      if (e.key === 'ArrowDown') { e.preventDefault(); setHi((hi + 1) % n); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setHi((hi - 1 + n) % n); return; }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (hi < active.options.length) pickOption(active, active.options[hi].id); else startOther();
+        return;
+      }
+      if (/^[1-9]$/.test(e.key) && +e.key <= n) {
+        e.preventDefault();
+        const i = +e.key - 1;
+        if (i < active.options.length) pickOption(active, active.options[i].id); else startOther();
+        return;
+      }
+    }
+    if (empty && approval && /^[yn]$/i.test(e.key)) { e.preventDefault(); onAnswerApproval(e.key.toLowerCase() === 'y'); return; }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); return; }
+    const el = e.currentTarget;
+    const h = hist.current;
+    if (e.key === 'ArrowUp' && !e.shiftKey && el.selectionStart === 0 && el.selectionEnd === 0 && h.list.length) {
+      e.preventDefault();
+      if (h.i === -1) { h.draft = text; h.i = h.list.length - 1; } else h.i = Math.max(0, h.i - 1);
+      setText(h.list[h.i]);
+    } else if (e.key === 'ArrowDown' && !e.shiftKey && h.i !== -1 && el.selectionStart === text.length) {
+      e.preventDefault();
+      if (h.i >= h.list.length - 1) { h.i = -1; setText(h.draft); } else { h.i++; setText(h.list[h.i]); }
+    }
+  };
+
+  // ── Render ──
+  const placeholder = custom ? 'Javobingizni yozing…'
+    : active ? 'Raqam yoki ↑/↓ + Enter bilan javob bering, yoki yozing'
+    : paused ? 'Pauzada — davom etish uchun /davom'
+    : ds.building ? 'Qo‘shimcha talab yoki savol yozing · / buyruqlar' : 'PM ga yozing — masalan: savatga promo-kod qo‘sh';
+
+  const renderItem = (row: Row, prev?: Row) => {
+    if ('local' in row) {
+      const l = row.local;
+      switch (l.kind) {
+        case 'status': return <div className="blk loc">{l.lines.map((x, i) => <div key={i} className={i === 0 ? 'b1' : 'dim'}>{x}</div>)}</div>;
+        case 'tasks': return <Todo tasks={l.tasks} />;
+        case 'report': return l.report ? <Report r={l.report} open /> : <div className="hint dim">Hisobot hali yo‘q</div>;
+        case 'limits': {
+          const f = l.limits?.fiveHour, w = l.limits?.sevenDay;
+          return <div className="blk loc">{f || w ? <>
+            {f && <div>5 soatlik: <b style={{ color: tone(left(f)!) }}>{left(f)}% qoldi</b> <span className="dim">· {hhmm(f.resetsAt)} da yangilanadi</span></div>}
+            {w && <div>Haftalik: <b style={{ color: tone(left(w)!) }}>{left(w)}% qoldi</b></div>}
+          </> : <div className="dim">Birinchi agent ishlagandan keyin ko‘rinadi</div>}</div>;
+        }
+        case 'help': return <div className="blk loc help">{COMMANDS.map((c) => <div key={c.name}><b className="mono">/{c.name}</b><span className="dim">{c.desc}</span></div>)}
+          <div className="dim keys">Enter yuborish · Shift+Enter yangi qator · ↑/↓ tarix · Esc pauza · Ctrl+L tozalash</div></div>;
+        case 'hint': return <div className="hint dim">{l.text}</div>;
+      }
+    }
+    const it = row.it;
+    switch (it.k) {
+      case 'user': return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.text}</span></div>;
+      case 'say': {
+        const same = prev && 'it' in prev && prev.it.k === 'say' && prev.it.who === it.who;
+        return <div className="say">{!same && <span className="atag" style={{ color: it.color ?? 'var(--orange-2)', borderColor: it.color ?? 'var(--orange-2)' }}>{it.who}</span>}<p>{it.text}</p></div>;
+      }
+      case 'err': return <div className="tres err"><span className="elbow" />{it.text}</div>;
+      case 'ask': {
+        const isActive = active?.id === it.choice.id;
+        return <Ask choice={it.choice} answer={it.answer} active={isActive} hi={hi} onHi={setHi} customMode={custom === it.choice.id}
+          onPick={(o) => pickOption(it.choice, o)} onOther={startOther} />;
+      }
+      case 'todo': return <Todo tasks={state.tasks} />;
+      case 'report': return <Report r={it.report} />;
+      default: return null;
+    }
+  };
+
+  const toolLine = (t: Extract<TItem, { k: 'tool' }>, color: string) => (
+    <div className="tool mono" key={t.id}><i className="bul" style={{ background: color }} /><span className="tl"><b>{t.tool}</b><span className="arg">({t.arg})</span></span></div>
+  );
+  const resLines = (res: Extract<TItem, { k: 'res' }>[]) => res.map((r) => <div key={r.id} className={'tres mono' + (r.err ? ' err' : '')}><span className="elbow" />{r.text}</div>);
+
+  const p5 = left(limits?.fiveHour), p7 = left(limits?.sevenDay), lim = p5 ?? p7;
+  const phaseColor = paused ? 'var(--muted)' : ds.waiting ? 'var(--orange)' : pg?.phase === 'done' ? '#7FB2FF' : 'var(--green)';
+  const pct = Math.round(pg?.phase === 'done' ? 100 : pg?.progress ?? 0);
+  const est = pg && pg.remainingMin > 0 && pg.phase !== 'planning' && pg.phase !== 'architecture' ? `~${fmtMin(pg.remainingMin)}` : null;
+
+  return (
+    <div className="term">
+      <StepHeader progress={pg} step={ds.step} waiting={ds.waiting} />
+      <div className="tscroll" ref={sc} onScroll={onScroll} onClick={() => { if (!window.getSelection()?.toString()) ta.current?.focus(); }}>
+        {blocks.length === 0 && !approval && <div className="tempty dim"><b>gooma PM terminal</b><span>PM ga oddiy yozing yoki <span className="mono">/yordam</span> deb buyruqlarni ko‘ring.</span></div>}
+        {blocks.map((b, bi) => {
+          if (b.t === 'row') {
+            const prevB = blocks[bi - 1];
+            return <div className="tr" key={b.row.key}>{renderItem(b.row, prevB && prevB.t === 'row' ? prevB.row : undefined)}</div>;
+          }
+          const { name, color } = agentOf(b.agentId);
+          const tools = b.items.filter((x) => x.tool);
+          const n = tools.length;
+          const collapsible = n >= 3;
+          const isOpen = !collapsible || open.has(b.key);
+          const lastTool = tools[tools.length - 1];
+          const toggle = () => setOpen((s) => { const x = new Set(s); if (x.has(b.key)) x.delete(b.key); else x.add(b.key); return x; });
+          return (
+            <div className="tr grp" key={b.key}>
+              {collapsible ? (
+                <button type="button" className="ghead" aria-expanded={isOpen} onClick={toggle}>
+                  {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span className="atag" style={{ color, borderColor: color }}>{name}</span><span className="dim">· {n} ta amal</span>
+                </button>
+              ) : <span className="atag" style={{ color, borderColor: color }}>{name}</span>}
+              {isOpen ? b.items.map((x, i) => <div key={x.tool?.id ?? 'r' + i}>{x.tool && toolLine(x.tool, color)}{resLines(x.res)}</div>)
+                : lastTool?.tool && <div className="gprev">{toolLine(lastTool.tool, color)}{resLines(lastTool.res)}</div>}
+            </div>
+          );
+        })}
+        {approval && (
+          <div className="tr"><div className="appr" role="alertdialog" aria-label="Ruxsat so‘raladi">
+            <div className="aq"><ShieldQuestion size={15} className="or" /><b>Ruxsat so‘raladi:</b> <span className="mono act">{approval.action}</span></div>
+            {approval.reason && <div className="dim adv">{agentOf(approval.agentId).name} · {approval.reason}</div>}
+            <div className="abtns">
+              <button type="button" className="abtn yes" onClick={() => onAnswerApproval(true)}><Check size={14} />Ha <kbd>y</kbd></button>
+              <button type="button" className="abtn no" onClick={() => onAnswerApproval(false)}><X size={14} />Yo‘q <kbd>n</kbd></button>
+            </div>
+          </div></div>
+        )}
+      </div>
+      {!stuck && <button type="button" className="tdown" aria-label="Pastga" onClick={toBottom}><ArrowDown size={14} /></button>}
+      <div className="tinput">
+        {popup && (
+          <ul className="slash" role="listbox" aria-label="Buyruqlar">
+            {matches.map((c, i) => (
+              <li key={c.name} role="option" aria-selected={i === selI} className={i === selI ? 'on' : ''}
+                onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); setText(''); run(c.name); }}>
+                <b className="mono">/{c.name}</b><span className="dim">{c.desc}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className={'ibox' + (custom ? ' cust' : '')}>
+          <span className="chev mono" aria-hidden>&gt;</span>
+          <textarea ref={ta} rows={1} value={text} spellCheck={false} aria-label="PM ga xabar" placeholder={placeholder}
+            onChange={(e) => { setText(e.target.value); setDismissed(false); setSel(0); hist.current.i = -1; }} onKeyDown={onKey} />
+        </div>
+      </div>
+      <div className="tfoot mono" title={`${ds.line}${paused ? ' · pauzada' : ''}`}>
+        <i className={'fdot' + (!paused && !ds.waiting ? ' live' : '')} style={{ background: phaseColor }} />
+        <span className="fseg">{paused ? 'Pauza' : pg ? STEPS[pg.phase === 'done' ? 4 : ds.step] : 'Boshlanmoqda'}{pg ? ` ${pct}%` : ''}</span>
+        {est && <span className="fseg">{est}</span>}
+        {ds.active > 0 && <span className="fseg">{ds.active} agent</span>}
+        <span className="fseg" style={{ color: lim == null ? undefined : tone(lim) }}>Limit {lim == null ? '—' : lim + '%'}</span>
+        <span className="fseg fname">{project.name}</span>
+      </div>
+    </div>
+  );
+}

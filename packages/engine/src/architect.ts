@@ -14,15 +14,25 @@ export interface NormTask { title: string; role: RoleId; prompt: string; estimat
 export interface NormModule { name: string; description: string; layer: string; ownerRole: RoleId; estimateMin: number; dependsOn: number[]; tasks: NormTask[] }
 
 const NOT_WORKERS: RoleId[] = ['pm', 'architect', 'secretary', 'saver'];
-const DEV_FALLBACK: RoleId[] = ['backend', 'frontend', 'mobile', 'designer', 'server', 'integration'];
+const DEV_FALLBACK: RoleId[] = ['backend', 'frontend', 'mobile', 'designer', 'server'];
 const LAYER_ROLE: Record<string, RoleId> = { ui: 'frontend', api: 'backend', baza: 'backend', infra: 'server', xavfsizlik: 'security', test: 'tester' };
 const clampMin = (v: unknown, def: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(480, Math.max(1, Math.round(n))) : def; };
 const asIdx = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : undefined);
 
 /** Arxitektor JSON'ini tozalaydi: noto'g'ri rol/bog'liqlik/sikllar tashlanadi, bo'sh modullar olib tashlanadi. */
-export function normalizeArchitecture(raw: any, team: TeamConfig): NormModule[] {
+export const MAX_TASKS_PER_MODULE = 6;
+export const MAX_TASKS_TOTAL = 30;
+const SIMPLE_RE = /sahifa|page|kalkulyator|calculator|todo|landing/i;
+const SERVERY_RE = /backend|api|baza|server|database|\bdb\b|login|auth|ro'yxatdan|akkaunt|to'lov|payment/i;
+/** Oddiy so'rov: qisqa, bir sahifali ilova belgilari bor, backend so'zlari yo'q. */
+export function isSimpleRequest(request?: string): boolean { return !!request && request.length < 400 && SIMPLE_RE.test(request) && !SERVERY_RE.test(request); }
+
+export function normalizeArchitecture(raw: any, team: TeamConfig, request?: string): NormModule[] {
+  const simple = isSimpleRequest(request);
+  const skip = new Set<RoleId>(['integration', ...(simple ? (['server', 'backend', 'mobile'] as RoleId[]).filter((r) => !new RegExp(r === 'mobile' ? 'mobil|android|ios' : r, 'i').test(request!)) : [])]);
+  let total = 0;
   const avail = (r: RoleId) => (team[r] ?? 0) > 0 && !NOT_WORKERS.includes(r);
-  const rawMods: any[] = Array.isArray(raw?.modules) ? raw.modules.slice(0, 12) : [];
+  const rawMods: any[] = Array.isArray(raw?.modules) ? raw.modules.slice(0, simple ? 4 : 12) : [];
   const mods: NormModule[] = []; const modMap = new Map<number, number>(); const taskMaps: Map<number, number>[] = [];
   const rawDeps: { mod: any; tasks: any[] }[] = [];
   rawMods.forEach((m, oi) => {
@@ -33,9 +43,11 @@ export function normalizeArchitecture(raw: any, team: TeamConfig): NormModule[] 
       return cands.find((c) => typeof c === 'string' && c in ROLES && avail(c));
     };
     const tasks: NormTask[] = []; const tmap = new Map<number, number>(); const keptRaw: any[] = [];
-    (Array.isArray(m.tasks) ? m.tasks.slice(0, 8) : []).forEach((t: any, oj: number) => {
+    (Array.isArray(m.tasks) ? m.tasks.slice(0, 12) : []).forEach((t: any, oj: number) => {
       if (!t || typeof t.title !== 'string' || typeof t.prompt !== 'string' || !t.title.trim()) return;
+      if (tasks.length >= MAX_TASKS_PER_MODULE || total >= MAX_TASKS_TOTAL || skip.has(t.role)) return;
       const role = pick(t.role); if (!role) return;
+      total++;
       tmap.set(oj, tasks.length); keptRaw.push(t);
       tasks.push({ title: t.title.trim(), role, prompt: t.prompt.trim(), estimateMin: clampMin(t.estimateMin, 10), deps: [] });
     });
@@ -139,7 +151,7 @@ export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: P
   const comp = Object.entries(team).filter(([r, n]) => !NOT_WORKERS.includes(r as RoleId) && (n ?? 0) > 0).map(([r, n]) => `${r}: ${n}`).join(', ');
   const memory = ctx.saver.compress(await readMemory(proj.path), budgets(proj.saverMode).memory).text;
   const draft = plan?.tasks.length ? `\n\nPM dastlabki vazifalari (faqat maslahat; sizning rejangiz ularni almashtiradi):\n${plan.tasks.map((t) => `- [${t.role}] ${t.title}`).join('\n')}` : '';
-  const prompt = `Foydalanuvchi so'rovi:\n"""${request}"""\n\nJamoa (rol: soni): ${comp}${draft}\n\n=== LOYIHA.md (qarorlar shu yerda) ===\n${memory}\n=== END ===\n\nTo'liq arxitekturani loyihalang va ${ARCH_DOC} faylini yozing. Keyin FAQAT qat'iy JSON qaytaring: {"modules":[{"name","description","layer","ownerRole","estimateMin","dependsOn":[modul indekslari],"tasks":[{"title","role","prompt","estimateMin","dependsOn":[...]}]}]}. 4-8 modul, har modulda 1-5 vazifa; rollar faqat jamoadagilardan; baholar daqiqada.`;
+  const prompt = `Foydalanuvchi so'rovi:\n"""${request}"""\n\nJamoa (rol: soni): ${comp}${draft}\n\n=== LOYIHA.md (qarorlar shu yerda) ===\n${memory}\n=== END ===\n\nTo'liq arxitekturani loyihalang va ${ARCH_DOC} faylini yozing. Keyin FAQAT qat'iy JSON qaytaring: {"modules":[{"name","description","layer","ownerRole","estimateMin","dependsOn":[modul indekslari],"tasks":[{"title","role","prompt","estimateMin","dependsOn":[...]}]}]}. Reja hajmini so'rov murakkabligiga moslang, jamoa kattaligiga EMAS: oddiy bir sahifali ilova uchun jami 3-6 vazifa va 2-4 modul; murakkab loyiha uchun ko'pi bilan 8 modul, modulda ≤6 vazifa. So'ralmagan backend/server/xavfsizlik/mobil ishni o'ylab topmang. Rollar faqat jamoadagilardan; baholar AI agent uchun real daqiqalarda (kichik fayl 2-5 daq).`;
   let text = ''; let ok = true; const usage = { input: 0, output: 0, cacheRead: 0 };
   try {
     for await (const ev of ctx.runner.run({ prompt, cwd: proj.path, model: 'opus', systemPrompt: rolePrompt('architect'), permission: proj.permissionMode, sessionId: agent?.sessionId, role: 'architect', purpose: 'architecture', meta: { team, title: 'Arxitektura', request } })) {
@@ -150,7 +162,7 @@ export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: P
     }
   } catch { ok = false; }
   await ctx.saver.record(ctx, usage);
-  const mods = ok ? normalizeArchitecture(extractJson(text), team) : [];
+  const mods = ok ? normalizeArchitecture(extractJson(text), team, request) : [];
   if (agent) agent.busy = false;
   if (!mods.length) { set('error', 'Arxitektura tuzilmadi'); setTimeout(() => set('idle'), ctx.delayMs * 2).unref?.(); ctx.feed('Arxitektor', "Arxitektura rejasi o'qilmadi — PM rejasi bilan davom etamiz", ROLES.architect.color); return undefined; }
   const file = join(proj.path, ARCH_DOC);

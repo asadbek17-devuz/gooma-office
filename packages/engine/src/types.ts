@@ -16,6 +16,7 @@ export interface ProjectCtx {
   saver: Saver;
   agents: Map<string, AgentState>;
   delayMs: number;
+  maxParallel?: number;
   emit(e: OfficeEvent): void;
   feed(who: string, text: string, color?: string): void;
   askApproval(r: ApprovalRequest): Promise<boolean>;

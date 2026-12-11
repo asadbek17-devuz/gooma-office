@@ -161,6 +161,7 @@ export interface ProjectProgress {
 
 // ───────────── Hodisalar (engine → UI) ─────────────
 export type OfficeEvent =
+  | { type: 'limits'; limits: ClaudeLimits } // Claude akkaunt limitlari (har javobdan keyin yangilanadi)
   | { type: 'agent.spawned'; agent: AgentInfo }
   | { type: 'agent.status'; agentId: string; status: AgentStatus; bubble?: string }
   | { type: 'agent.move'; agentId: string; to: RoomId | { agentId: string } } // xonaga yoki boshqa agent oldiga borish
@@ -241,6 +242,7 @@ export interface GoomaBridge {
     status(): Promise<{ loggedIn: boolean; account?: string }>;
     login(): Promise<{ ok: boolean; error?: string }>;
   };
+  os?: { homeDir(): Promise<string>; pickFolder(): Promise<string | null> };
   // Ichki Neovim (faqat Linux). Mock bridge'da yo'q.
   nvim?: {
     available(): Promise<boolean>;
@@ -350,4 +352,18 @@ export interface AdminBridge {
   deleteUser(userId: string): Promise<AuthResult>;
   devices(): Promise<DeviceInfo[]>;
   kickDevice(id: string): Promise<void>;
+}
+
+// ───────────── Claude akkaunt limitlari ─────────────
+// claude CLI stream-json'dagi `rate_limit_event`dan olinadi (qo'shimcha so'rov yo'q, limit sarflanmaydi).
+export interface LimitWindow {
+  utilization: number; // 0..1 — ishlatilgan ulush
+  resetsAt: number;    // unix soniya
+  status: 'allowed' | 'allowed_warning' | 'rejected' | string;
+}
+export interface ClaudeLimits {
+  fiveHour?: LimitWindow;
+  sevenDay?: LimitWindow;
+  status: string;          // umumiy holat
+  updatedAt: number;       // unix ms
 }

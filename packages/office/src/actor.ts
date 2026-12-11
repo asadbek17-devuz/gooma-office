@@ -9,6 +9,7 @@ export interface World {
   releaseReading(agentId: string): void;
   roomVisit(room: RoomId, agentId: string): Point;
   positionOf(agentId: string): Point | undefined;
+  freeSpot(p: Point, agentId: string): Point;
 }
 
 const LINGER = 10; // soniya: boshqa xonada/yonida turib, keyin stolga qaytadi
@@ -40,7 +41,7 @@ export class Actor {
   private desired(): Point {
     if (this.reading) return this.world.readingSpot(this.info.id);
     this.world.releaseReading(this.info.id);
-    return this.visit ?? this.home;
+    return this.visit ? this.world.freeSpot(this.visit, this.info.id) : this.home;
   }
 
   setStatus(status: AgentInfo['status'], bubble?: string): void {

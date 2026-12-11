@@ -1,6 +1,7 @@
 // Haqiqiy claude bilan kichik sinov (limit sarflaydi!). Ishga tushirish:
 // pnpm --filter @gooma/engine exec tsx src/real-smoke.ts <papka> "<vazifa>"
 import { writeFileSync, appendFileSync } from 'node:fs';
+import { defaultTeam } from '@gooma/shared';
 import { createEngineInternal } from './engine.js';
 
 const [path, ...rest] = process.argv.slice(2);
@@ -18,7 +19,7 @@ const engine = await createEngineInternal({
 });
 const p = await engine.db.createProject({
   name: 'gooma-sinov', path, saverMode: 'saver', reportInterval: 'on_task_done',
-  team: { pm: 1, architect: 1, frontend: 1, tester: 1, backend: 0, integration: 0, mobile: 0, designer: 0, server: 0, security: 0, secretary: 0, saver: 1 },
+  team: defaultTeam(),
 });
 await engine.send({ type: 'project.open', projectId: p.id });
 await engine.send({ type: 'user.prompt', projectId: p.id, text });

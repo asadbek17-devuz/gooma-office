@@ -1,0 +1,8 @@
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.pchip{border:1px solid var(--line,#d8d8e0);background:transparent;color:inherit;border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit}
+.pchip.on{background:var(--accent,#6c5ce7);color:#fff;border-color:transparent}
+.pchip:disabled{cursor:default}
+.pchip:disabled:not(.on){display:none}
+.pathrow{display:flex;gap:8px;align-items:center}
+.pathrow input{flex:1;min-width:0}
+.why{margin-right:12px;align-self:center}

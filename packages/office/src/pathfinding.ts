@@ -156,3 +156,26 @@ export function findPath(g: Grid, from: Point, to: Point, smooth = true): Point[
   }
   return out;
 }
+
+/** Band bo'lmagan eng yaqin yurish mumkin nuqta (halqa bo'ylab); hamma band bo'lsa — eng yaqin yurish mumkin katak. */
+export function nearestFreePoint(g: Grid, target: Point, occupied: Point[], minDist = 28): Point {
+  const free = (p: Point) => walkableAt(g, p) && occupied.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= minDist);
+  if (free(target)) return target;
+  const step = g.cell;
+  for (let r = 1; r <= 8; r++) {
+    let best: Point | null = null;
+    let bd = Infinity;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const p = { x: target.x + dx * step, y: target.y + dy * step };
+        if (!free(p)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = p; }
+      }
+    }
+    if (best) return best;
+  }
+  const c = nearestWalkable(g, ...cellOf(g, target));
+  return c ? cellCenter(g, c[0], c[1]) : target;
+}

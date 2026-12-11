@@ -5,7 +5,7 @@ import { drawFloor, drawFurniture, makeDesk } from './furniture';
 import {
   DeskAllocator, DESK_SLOTS, LIBRARY_SPOTS, ROOM_BY_ID, SCENE_H, SCENE_W, buildOfficeGrid,
 } from './layout';
-import { findPath, nearestWalkable, cellCenter, cellOf, type Point } from './pathfinding';
+import { findPath, nearestWalkable, nearestFreePoint, walkableAt, cellCenter, cellOf, type Point } from './pathfinding';
 
 export class OfficeScene implements World {
   private world = new Container();
@@ -47,6 +47,11 @@ export class OfficeScene implements World {
     const p = { x: d.x + ((h % 7) - 3) * 9, y: d.y - 14 - ((h >> 3) % 4) * 12 };
     const c = nearestWalkable(this.grid, ...cellOf(this.grid, p));
     return c ? cellCenter(this.grid, c[0], c[1]) : d;
+  }
+  freeSpot(p: Point, id: string): Point {
+    const others: Point[] = [];
+    for (const [k, a] of this.actors) if (k !== id && !a.robot.moving) others.push({ x: a.robot.x, y: a.robot.y });
+    return nearestFreePoint(this.grid, p, others);
   }
   positionOf(id: string): Point | undefined { const a = this.actors.get(id); return a && { x: a.robot.x, y: a.robot.y }; }
 
@@ -117,6 +122,34 @@ export class OfficeScene implements World {
     this.time += dt;
     this.furniture.update(this.time);
     for (const a of this.actors.values()) a.update(dt);
+    this.separate(dt);
+  }
+
+  /** Robotlar ustma-ust tushmasin: yurayotganlarni yo'lga perpendikulyar itaradi, yorliqlarni vertikal siljitadi. */
+  private separate(dt: number): void {
+    const list = [...this.actors.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1)).map(([, a]) => a.robot);
+    const level = new Map<string, number>();
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i], b = list[j];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        if (d < 30) level.set(b.id, Math.max(level.get(b.id) ?? 0, (level.get(a.id) ?? 0) + 1));
+        if (d >= 28) continue;
+        const push = (r: typeof a, sx: number, sy: number) => {
+          if (!r.walking) return;
+          const h = r.heading;
+          let px = sx, py = sy;
+          if (h) { px = -h.y; py = h.x; if (px * sx + py * sy < 0) { px = -px; py = -py; } }
+          const k = (28 - d) * 3 * dt + 6 * dt;
+          const nx = r.x + px * k, ny = r.y + py * k;
+          if (walkableAt(this.grid, { x: nx, y: ny })) r.nudge(px * k, py * k);
+        };
+        const ux = d > 0.01 ? dx / d : 1, uy = d > 0.01 ? dy / d : 0;
+        push(a, -ux, -uy);
+        push(b, ux, uy);
+      }
+    }
+    for (const r of list) r.setTagLevel(level.get(r.id) ?? 0);
   }
 
   destroy(): void { this.app.ticker.remove(this.tick); this.clickCbs.clear(); }

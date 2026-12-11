@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import type { ApprovalRequest, OfficeEvent, Project, ProjectLiveStatus, ScopedEvent } from '@gooma/shared';
+import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project, ProjectLiveStatus, ScopedEvent } from '@gooma/shared';
 import { bridge, users } from './bridge';
 import { AuthGate, LockScreen, UserCtx } from './auth';
 import type { UserPublic } from '@gooma/shared';
@@ -42,6 +42,7 @@ function AppInner({ reset }: { reset: () => void }) {
   const [openIds, setOpenIds] = useState<string[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [states, dispatch] = useReducer(multiReducer, {});
+  const [limits, setLimits] = useState<ClaudeLimits | null>(null);
   const [approval, setApproval] = useState<ApprovalRequest | null>(null);
   const [statusOv, setStatusOv] = useState<Record<string, Project['status']>>({});
   const [engineLive, setEngineLive] = useState<Record<string, ProjectLiveStatus>>({});
@@ -56,6 +57,7 @@ function AppInner({ reset }: { reset: () => void }) {
   const refresh = useCallback(() => bridge.listProjects().then(setProjects).catch(() => {}), []);
 
   const fromEngine = useCallback((e: ScopedEvent) => {
+    if (e.type === 'limits') { setLimits(e.limits); return; }
     const pid = pidOf(e, activeRef.current);
     if (!pid) return;
     pushBuffer(buf(pid), e);
@@ -184,14 +186,14 @@ function AppInner({ reset }: { reset: () => void }) {
       <div className="shell">
         <TabBar tabs={tabs} activeId={activeId} live={live} tone={tone} unread={unread}
           onSelect={activate} onClose={closeTab} onAdd={() => setScreen('projects')} />
-        <Office key={project.id} project={project} state={states[project.id] ?? initialState} buffer={buf(project.id)} sink={sink}
+        <Office key={project.id} limits={limits} project={project} state={states[project.id] ?? initialState} buffer={buf(project.id)} sink={sink}
           paused={statusOf(project) === 'paused'} onTogglePause={() => togglePause(project)}
           approval={approval} onApprovalDone={() => setApproval(null)} onTeam={() => setScreen('projects')}
-          onChoiceDone={(id) => dispatch({ type: 'choice.done', pid: project.id, id })} />
+          onChoiceDone={(id, answer) => dispatch({ type: 'choice.done', pid: project.id, id, answer })} />
       </div>
     );
   }
-  return <Projects list={projects} live={live} openIds={openIds} statusOf={statusOf} onNew={() => setScreen('team')}
+  return <Projects limits={limits} list={projects} live={live} openIds={openIds} statusOf={statusOf} onNew={() => setScreen('team')}
     onOpen={(p) => openMany([p])} onOpenMany={openMany} onToggle={togglePause} onRunAll={() => bulk(true)} onPauseAll={() => bulk(false)}
     onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
     usage={Object.values(states).map((s) => s.usage?.limitUsedPct).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null ? b : Math.max(a, b)), null)} />;

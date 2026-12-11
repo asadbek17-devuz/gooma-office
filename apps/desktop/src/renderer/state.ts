@@ -1,7 +1,24 @@
-import type { AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
+import type { ClaudeLimits, AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
 
 export interface FeedItem { at: string; who: string; text: string; color?: string }
+export type TItem = { id: number; at: number } & (
+  | { k: 'user'; text: string }
+  | { k: 'say'; who: string; color?: string; text: string }
+  | { k: 'tool'; agentId: string; tool: string; arg: string }
+  | { k: 'res'; agentId: string; text: string; err?: boolean }
+  | { k: 'ask'; choice: PmChoice; answer?: string }
+  | { k: 'todo' }
+  | { k: 'report'; report: PmReport }
+  | { k: 'err'; text: string }
+);
+type NewItem = TItem extends infer T ? (T extends TItem ? Omit<T, 'id' | 'at'> : never) : never;
+const TOOL_RE = /^([A-Z][A-Za-z]+)\((.*)\)$/s;
+const add = (s: OfficeState, it: NewItem, at = Date.now()): OfficeState =>
+  ({ ...s, tseq: s.tseq + 1, transcript: [...s.transcript, { ...it, id: s.tseq, at } as TItem].slice(-400) });
+
 export interface OfficeState {
+  transcript: TItem[];
+  tseq: number;
   usage: UsageStats | null;
   report: PmReport | null;
   tasks: Task[];
@@ -11,35 +28,48 @@ export interface OfficeState {
   choices: PmChoice[];
   progress: ProjectProgress | null;
 }
-export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null };
+export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null, transcript: [], tseq: 1 };
 
-export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent } | { type: 'choice.done'; id: string };
+export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent } | { type: 'choice.done'; id: string; answer?: string };
 
 export function reducer(s: OfficeState, a: Action): OfficeState {
   if (a.type === 'reset') return initialState;
-  if (a.type === 'choice.done') return { ...s, choices: s.choices.filter((c) => c.id !== a.id) };
+  if (a.type === 'choice.done') {
+    return { ...s, choices: s.choices.filter((c) => c.id !== a.id),
+      transcript: s.transcript.map((t) => (t.k === 'ask' && t.choice.id === a.id ? { ...t, answer: a.answer ?? '' } : t)) };
+  }
   const e = a.e;
   switch (e.type) {
     case 'usage': return { ...s, usage: e.usage };
     case 'progress': return { ...s, progress: e.progress };
-    case 'report': return { ...s, report: e.report };
+    case 'report': return add({ ...s, report: e.report }, { k: 'report', report: e.report });
     case 'task.created':
     case 'task.updated': {
       const i = s.tasks.findIndex((t) => t.id === e.task.id);
       const tasks = s.tasks.slice();
       if (i >= 0) tasks[i] = e.task; else tasks.push(e.task);
-      return { ...s, tasks };
+      const n = { ...s, tasks };
+      return s.transcript.some((t) => t.k === 'todo') ? n : add(n, { k: 'todo' });
     }
-    case 'feed': return { ...s, feed: [{ at: e.at, who: e.who, text: e.text, color: e.color }, ...s.feed].slice(0, 50) };
-    case 'error': return { ...s, feed: [{ at: new Date().toISOString(), who: 'Xato', text: e.message, color: '#ff5a5a' }, ...s.feed].slice(0, 50) };
-    case 'agent.log': return { ...s, logs: { ...s.logs, [e.agentId]: [...(s.logs[e.agentId] ?? []), e.text].slice(-200) } };
+    case 'feed': {
+      const n = { ...s, feed: [{ at: e.at, who: e.who, text: e.text, color: e.color }, ...s.feed].slice(0, 50) };
+      return e.who === 'Siz' ? add(n, { k: 'user', text: e.text }) : add(n, { k: 'say', who: e.who, color: e.color, text: e.text });
+    }
+    case 'error': return add({ ...s, feed: [{ at: new Date().toISOString(), who: 'Xato', text: e.message, color: '#ff5a5a' }, ...s.feed].slice(0, 50) }, { k: 'err', text: e.message });
+    case 'agent.log': {
+      const n = { ...s, logs: { ...s.logs, [e.agentId]: [...(s.logs[e.agentId] ?? []), e.text].slice(-200) } };
+      const m = TOOL_RE.exec(e.text.trim());
+      if (m) return add(n, { k: 'tool', agentId: e.agentId, tool: m[1], arg: m[2] });
+      const t = e.text.trim().replace(/^(⎿|→|>)\s*/, '');
+      return t ? add(n, { k: 'res', agentId: e.agentId, text: t, err: /^(xato|error|fail|✗)/i.test(t) }) : n;
+    }
     case 'agent.spawned': return { ...s, agents: { ...s.agents, [e.agent.id]: e.agent } };
     case 'agent.removed': { const agents = { ...s.agents }; delete agents[e.agentId]; return { ...s, agents }; }
     case 'agent.status': {
       const a0 = s.agents[e.agentId];
       return a0 ? { ...s, agents: { ...s.agents, [e.agentId]: { ...a0, status: e.status, bubble: e.bubble } } } : s;
     }
-    case 'pm.options': return s.choices.some((c) => c.id === e.choice.id) ? s : { ...s, choices: [...s.choices, e.choice] };
+    case 'pm.options': return s.choices.some((c) => c.id === e.choice.id) ? s : add({ ...s, choices: [...s.choices, e.choice] }, { k: 'ask', choice: e.choice });
     default: return s;
   }
 }
@@ -48,11 +78,11 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
 export type States = Record<string, OfficeState>;
 export type MultiAction =
   | { type: 'event'; pid: string; e: OfficeEvent }
-  | { type: 'choice.done'; pid: string; id: string };
+  | { type: 'choice.done'; pid: string; id: string; answer?: string };
 
 export function multiReducer(m: States, a: MultiAction): States {
   const cur = m[a.pid] ?? initialState;
-  const next = reducer(cur, a.type === 'event' ? { type: 'event', e: a.e } : { type: 'choice.done', id: a.id });
+  const next = reducer(cur, a.type === 'event' ? { type: 'event', e: a.e } : { type: 'choice.done', id: a.id, answer: a.answer });
   return next === cur && m[a.pid] ? m : { ...m, [a.pid]: next };
 }
 

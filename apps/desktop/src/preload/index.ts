@@ -41,6 +41,10 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     devices: () => ipcRenderer.invoke('gooma:admin.devices'),
     kickDevice: (id) => ipcRenderer.invoke('gooma:admin.kickDevice', id),
   },
+  os: {
+    homeDir: () => ipcRenderer.invoke('gooma:os.homeDir'),
+    pickFolder: () => ipcRenderer.invoke('gooma:dialog.pickFolder'),
+  },
   nvim: {
     available: () => ipcRenderer.invoke('gooma:nvim.available'),
     open: (cwd) => ipcRenderer.invoke('gooma:nvim.open', cwd),

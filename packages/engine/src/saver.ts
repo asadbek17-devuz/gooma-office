@@ -1,4 +1,4 @@
-import { ROLES, type ModelTier, type OfficeEvent, type RoleId, type SaverMode, type Task, type UsageStats } from '@gooma/shared';
+import { ROLES, type ClaudeLimits, type ModelTier, type OfficeEvent, type RoleId, type SaverMode, type Task, type UsageStats } from '@gooma/shared';
 import type { ProjectCtx } from './types.js';
 
 export const TOKEN_BUDGET = Number(process.env.GOOMA_TOKEN_BUDGET ?? 2_000_000);
@@ -73,4 +73,15 @@ export class Saver {
     }
     return t;
   }
+}
+
+/** Unix soniya -> mahalliy HH:MM. */
+export function hhmm(unixSec: number): string { const d = new Date(unixSec * 1000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+
+/** Limit holati: 5 soatlik oyna >= 90% yoki status 'allowed' emas -> bad; 'rejected' -> rejected. */
+export function limitState(l: ClaudeLimits): { bad: boolean; rejected: boolean; pct: number; resetsAt?: number } {
+  const fh = l.fiveHour;
+  const rejected = l.status === 'rejected' || fh?.status === 'rejected';
+  const bad = rejected || (fh ? fh.utilization >= 0.9 || fh.status !== 'allowed' : l.status !== 'allowed');
+  return { bad, rejected, pct: Math.round((fh?.utilization ?? 0) * 100), resetsAt: fh?.resetsAt };
 }

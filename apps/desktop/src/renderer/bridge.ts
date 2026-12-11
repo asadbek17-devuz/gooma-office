@@ -1,6 +1,6 @@
 import type { AdminBridge, AdminUserRow, AuthResult, DeviceInfo, LoginEvent, UserAuthBridge, UserPublic } from '@gooma/shared';
 import { passwordProblems } from '@gooma/shared';
-import type { AgentInfo, AgentStatus, ApprovalRequest, GoomaBridge, Project, RoleId, RoomId, ScopedEvent } from '@gooma/shared';
+import type { AgentInfo, AgentStatus, ApprovalRequest, GoomaBridge, Project, RoleId, RoomId, ScopedEvent, Task } from '@gooma/shared';
 import { ROLES, defaultTeam } from '@gooma/shared';
 import { startDemoProgress } from './demoProgress';
 
@@ -14,6 +14,7 @@ const DEMOS = [
 const TEAM: [RoleId, string][] = [['pm', 'PM'], ['frontend', 'FE-1'], ['backend', 'BE-1'], ['tester', 'QA-1']];
 const ROOMS: RoomId[] = ['dev', 'pm', 'server', 'testlab', 'library'];
 const STATUS: AgentStatus[] = ['working', 'thinking', 'testing', 'reading', 'reviewing'];
+const TOOLS = ['Read(docs/LOYIHA.md)', 'Write(src/ui/display.ts)', 'Bash(npm test)', 'Edit(src/api/cart.ts)', 'Read(src/ui/Button.tsx)', 'Bash(git status)'];
 const SAY = ['Endpoint yozilmoqda', 'Test o‘tdi', 'Komponent tayyor', 'Migratsiya ishga tushdi', 'Kod ko‘rib chiqilmoqda'];
 
 function createMock(): GoomaBridge {
@@ -25,8 +26,59 @@ function createMock(): GoomaBridge {
   }));
   const emit = (e: ScopedEvent) => evs.forEach((f) => f(e));
   let started = false;
+  const emitLimits = () => emit({ type: 'limits', limits: { fiveHour: { utilization: 0.55, resetsAt: Math.floor(Date.now() / 1000) + 3600 * 2, status: 'allowed' }, sevenDay: { utilization: 0.44, resetsAt: Math.floor(Date.now() / 1000) + 86400 * 3, status: 'allowed' }, status: 'allowed', updatedAt: Date.now() } });
+  const script = (pid: string, ids: string[], di: number) => {
+    const at = (ms: number, e: ScopedEvent) => setTimeout(() => emit({ ...e, projectId: pid }), ms + di * 150);
+    const log = (ms: number, who: number, text: string) => at(ms, { type: 'agent.log', agentId: ids[who], text });
+    const iso = () => new Date().toISOString();
+    const pm = (ms: number, text: string) => at(ms, { type: 'feed', at: iso(), who: 'PM', text, color: ROLES.pm.color });
+    at(900, { type: 'feed', at: iso(), who: 'Siz', text: 'Onlayn do‘kon kerak: katalog, savat va to‘lov. Ranglar to‘q va toza bo‘lsin.', color: '#FF5A1F' });
+    pm(1800, 'Tushundim. Reja tuzishdan oldin bir nechta savol beraman, so‘ng jamoaga vazifalarni taqsimlayman.');
+    log(2400, 0, 'Read(docs/LOYIHA.md)'); log(2600, 0, '412 qator o‘qildi');
+    const mk = (ms: number, id: string, question: string, advice: string, options: { id: string; title: string; detail: string; recommended?: boolean }[]) =>
+      at(ms, { type: 'pm.options', projectId: pid, choice: { id: pid + '-' + id, question, advice, allowCustom: true, options } });
+    mk(3200, 'pay', 'To‘lov tizimi qaysi bo‘lsin?', 'Click eng keng tarqalgan va hujjatlari tayyor.', [
+      { id: 'click', title: 'Click', detail: 'Eng ko‘p foydalanuvchi, hujjatlari to‘liq va qo‘llab-quvvatlash tez javob beradi.', recommended: true },
+      { id: 'payme', title: 'Payme', detail: 'Oson integratsiya, komissiyasi biroz yuqori.' },
+      { id: 'uzum', title: 'Uzum Pay', detail: 'Bo‘lib to‘lash imkoniyati bor.' },
+    ]);
+    mk(3300, 'db', 'Ma‘lumotlar bazasi?', 'PostgreSQL ishonchli va keyinchalik kengaytirish oson.', [
+      { id: 'pg', title: 'PostgreSQL', detail: 'Kuchli, relyatsion.', recommended: true },
+      { id: 'sqlite', title: 'SQLite', detail: 'Fayl asosida, sozlash shart emas.' },
+    ]);
+    const titles: [string, number][] = [
+      ['Loyiha strukturasini yaratish', 2], ['Ma‘lumotlar bazasi sxemasi', 2], ['Katalog API', 2], ['Katalog sahifasi', 1],
+      ['Savat komponenti', 1], ['To‘lov integratsiyasi', 2], ['Savat testlari', 3], ['Yakuniy tekshiruv', 3],
+    ];
+    const mkTask = (i: number, status: Task['status'], progress: number): Task => ({
+      id: pid + '-t' + i, projectId: pid, title: titles[i][0], role: TEAM[titles[i][1]][0], prompt: '', dependsOn: [], status, progress, createdAt: iso(), updatedAt: iso(),
+    });
+    titles.forEach((_, i) => at(4200 + i * 60, { type: 'task.created', task: mkTask(i, 'queued', 0) }));
+    const work: [number, string[]][] = [
+      [0, ['Bash(mkdir -p src/ui src/api)', 'Write(package.json)', 'Write(tsconfig.json)']],
+      [1, ['Read(docs/LOYIHA.md)', 'Write(db/schema.sql)', 'Bash(npm run migrate)']],
+      [2, ['Read(db/schema.sql)', 'Write(src/api/catalog.ts)', 'Edit(src/api/index.ts)', 'Bash(npm test)']],
+      [3, ['Write(src/ui/Catalog.tsx)', 'Write(src/ui/display.ts)', 'Edit(src/ui/App.tsx)']],
+      [4, ['Read(src/ui/Catalog.tsx)', 'Write(src/ui/Cart.tsx)']],
+      [5, ['Read(docs/click.md)', 'Write(src/api/pay.ts)', 'Bash(npm test -- pay)']],
+    ];
+    work.forEach(([i, lines], k) => {
+      const t0 = 6000 + k * 3800, who = titles[i][1];
+      at(t0, { type: 'task.updated', task: mkTask(i, 'in_progress', 20) });
+      lines.forEach((l, j) => log(t0 + 300 + j * 650, who, l));
+      if (i === 2) log(t0 + 300 + 4 * 650, who, '3 ta test o‘tdi');
+      if (i === 5) { log(t0 + 3000, who, 'Xato: webhook imzosi tekshiruvidan o‘tmadi'); at(t0 + 3300, { type: 'task.updated', task: mkTask(i, 'failed', 80) }); }
+      else at(t0 + 3100, { type: 'task.updated', task: mkTask(i, 'done', 100) });
+    });
+    at(6000 + 6 * 3800, { type: 'task.updated', task: mkTask(6, 'in_progress', 35) });
+    pm(8500, 'Katalog API va sxema tayyor, frontend davom etmoqda.');
+    at(24000, { type: 'report', report: { id: pid + '-r1', projectId: pid, at: iso(), markdownPath: 'docs/reports/1.md',
+      summary: ['Loyiha strukturasi va ma‘lumotlar bazasi sxemasi tayyor.', 'Katalog API yozildi, 3 ta test o‘tdi.', 'Katalog sahifasi va savat komponenti qurilmoqda.', 'To‘lov integratsiyasida webhook xatosi bor — tuzatilmoqda.'],
+      needsFromUser: ['Click merchant ID va maxfiy kalitni taqdim eting'] } });
+  };
   const start = () => {
     if (started) return; started = true;
+    setTimeout(emitLimits, 500); setInterval(emitLimits, 30000);
     DEMOS.forEach((d, di) => {
       const paused = () => projects.find((p) => p.id === d.id)?.status === 'paused';
       const ids = TEAM.map(([r], i) => r + '-' + (i + 1));
@@ -36,23 +88,7 @@ function createMock(): GoomaBridge {
           emit({ type: 'agent.spawned', agent, projectId: d.id });
         });
         startDemoProgress((p) => { if (!paused()) emit({ type: 'progress', progress: p, projectId: d.id }); }, d.id, d.every);
-        if (di === 1) setTimeout(() => {
-          const mk = (id: string, question: string, advice: string, options: { id: string; title: string; detail: string; recommended?: boolean }[]) =>
-            emit({ type: 'pm.options', projectId: d.id, choice: { id, question, advice, allowCustom: true, options } });
-          mk('demo-pay', 'To‘lov tizimi qaysi bo‘lsin?', 'Click eng keng tarqalgan va hujjatlari tayyor.', [
-            { id: 'click', title: 'Click', detail: 'Eng ko‘p foydalanuvchi, hujjatlari to‘liq va qo‘llab-quvvatlash tez javob beradi.', recommended: true },
-            { id: 'payme', title: 'Payme', detail: 'Oson integratsiya' },
-          ]);
-          mk('demo-style', 'Dizayn uslubi qanday bo‘lsin?', 'Glassmorphism zamonaviy ko‘rinadi, lekin kam quvvatli qurilmalarda sekin ishlashi mumkin.', [
-            { id: 'glass', title: 'Glassmorphism + neon (dark/light)', detail: 'Shaffof kartalar, yorqin neon urg‘ular, qorong‘i va yorug‘ rejim. Chiroyli, biroz og‘irroq.', recommended: true },
-            { id: 'flat', title: 'Minimal tekis uslub', detail: 'Toza, tez va oddiy.' },
-            { id: 'brutal', title: 'Neo-brutalizm', detail: 'Qalin chiziqlar va keskin ranglar.' },
-          ]);
-          mk('demo-db', 'Ma‘lumotlar bazasi?', 'PostgreSQL ishonchli va keyinchalik kengaytirish oson.', [
-            { id: 'pg', title: 'PostgreSQL', detail: 'Kuchli, relyatsion.', recommended: true },
-            { id: 'sqlite', title: 'SQLite', detail: 'Fayl asosida, sozlash shart emas.' },
-          ]);
-        }, 5000);
+        script(d.id, ids, di);
       }, 300 + di * 200);
       setInterval(() => {
         if (paused()) return;
@@ -61,7 +97,7 @@ function createMock(): GoomaBridge {
         const say = SAY[Math.floor(Math.random() * SAY.length)];
         emit({ type: 'agent.status', agentId: ids[i], status: st, bubble: say, projectId: d.id });
         if (Math.random() < 0.5) emit({ type: 'agent.move', agentId: ids[i], to: ROOMS[Math.floor(Math.random() * ROOMS.length)], projectId: d.id });
-        emit({ type: 'feed', at: new Date().toISOString(), who: TEAM[i][1], text: say, color: ROLES[TEAM[i][0]].color, projectId: d.id });
+        if (Math.random() < 0.15) emit({ type: 'agent.log', agentId: ids[i], text: TOOLS[Math.floor(Math.random() * TOOLS.length)], projectId: d.id });
       }, 2200 + di * 900);
     });
   };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Send, Monitor, Sparkles, Check, Lock, Settings, X } from 'lucide-react';
 import { createOffice, type OfficeHandle } from '@gooma/office';
-import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PmChoice, type PmReport, type ProjectProgress } from '@gooma/shared';
+import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PmChoice, type PmReport, type ClaudeLimits, type ProjectProgress } from '@gooma/shared';
 import { Capacitor } from '@capacitor/core';
 import { useRemote } from './connection';
 import { Logo } from './Logo';
@@ -21,6 +21,7 @@ export function App() {
   const [sel, setSel] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [custom, setCustom] = useState('');
+  const [limits, setLimits] = useState<ClaudeLimits | null>(null);
   const [settings, setSettings] = useState(false);
   const office = useRef<OfficeHandle | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -30,6 +31,7 @@ export function App() {
   const apply = useCallback((e: OfficeEvent) => {
     office.current?.dispatch(e);
     switch (e.type) {
+      case 'limits': setLimits(e.limits); break;
       case 'feed': setFeed((f) => [...f.slice(-80), e]); break;
       case 'report': if (!pidRef.current || e.report.projectId === pidRef.current) setReport(e.report); break;
       case 'pm.options': if (!pidRef.current || e.projectId === pidRef.current) setChoice(e.choice); break;
@@ -69,6 +71,7 @@ export function App() {
       <header>
         <Logo />
         <div className={`status ${online ? 'on' : 'off'}`}><Monitor size={14} />{online ? 'Kompyuter ulangan' : 'Ulanmagan'}</div>
+        {limits?.fiveHour && <div className="status on" title="Claude limiti">Limit: {Math.max(0, Math.round((1 - limits.fiveHour.utilization) * 100))}% qoldi</div>}
         {secure && <div className="secure"><Lock size={13} />Shifrlangan ulanish</div>}
         <button className="icon gear" aria-label="Sozlamalar" onClick={() => setSettings(true)}><Settings size={16} /></button>
       </header>

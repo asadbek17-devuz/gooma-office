@@ -23,6 +23,7 @@ export class Decisions {
   /** Barcha qarorlar hal bo'lganda chaqiriladi (arxitektor shundan keyin boshlanadi). */
   onSettled?: () => void;
   get size(): number { return this.pending.size; }
+  ids(): string[] { return [...this.pending.keys()]; }
 
   async add(plan: (PlanChoice & { taskIds: string[] })[]): Promise<void> {
     const { ctx } = this;
