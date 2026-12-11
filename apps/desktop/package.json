@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "test": "vitest run --passWithNoTests",
     "typecheck": "tsc -p . --noEmit",
     "dist:linux": "node scripts/build.mjs && electron-builder --linux --publish never",
     "dist:win": "node scripts/build.mjs && electron-builder --win --x64 --publish never"
@@ -36,7 +37,8 @@
     "lucide-react": "^1.90.0",
     "react": "^19",
     "react-dom": "^19",
-    "vite": "^6"
+    "vite": "^6",
+    "vitest": "^3"
   },
   "description": "gooma — AI ofis",
   "author": {

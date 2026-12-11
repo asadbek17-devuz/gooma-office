@@ -60,7 +60,7 @@ export function ProgressPanel({ progress, tasks, team, projectId, proposal, plan
           <div className="pcard"><span className="tiny muted">Sarflandi</span><b>{fmtMin(progress.spentMin)}</b></div>
           <div className="pcard"><span className="tiny muted">Qoldi (taxminan)</span><b>~{fmtMin(progress.remainingMin)}</b></div>
           <div className="pcard"><span className="tiny muted">Modullar</span><b>{doneN} / {mods.length}</b>
-            {progress.architectureDoc && <span className="tiny doclink mono" style={{ cursor: onArch ? 'pointer' : undefined }} onClick={onArch}><FileText size={13} />{progress.architectureDoc}</span>}</div>
+            {progress.architectureDoc && <span className="tiny doclink mono" data-hint style={{ cursor: onArch ? 'pointer' : undefined }} onClick={onArch}><FileText size={13} />{progress.architectureDoc}</span>}</div>
         </div>
         {teamMode && team && projectId && <TeamPlan team={team} projectId={projectId} progress={progress} />}
         <div className="twrap">
@@ -76,7 +76,7 @@ export function ProgressPanel({ progress, tasks, team, projectId, proposal, plan
                 const mt = tasks.filter((t) => t.moduleId === m.id);
                 return (
                   <Fragment key={m.id}>
-                    <tr className={'mrow' + (isOpen ? ' open' : '')} onClick={() => setOpen(isOpen ? null : m.id)}>
+                    <tr data-hint className={'mrow' + (isOpen ? ' open' : '')} onClick={() => setOpen(isOpen ? null : m.id)}>
                       <td><div className="mname">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<div><b>{m.name}</b><div className="tiny muted">{m.description}</div></div></div></td>
                       <td><span className="chip">{m.layer}</span></td>
                       <td><span className="rdot" style={{ background: role?.color }} />{role?.title ?? m.ownerRole}</td>

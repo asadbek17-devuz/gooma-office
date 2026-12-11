@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { kbEnabled, setKbEnabled } from '../hints';
 import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { MODEL_MODE_TITLES, ROLES, type SaverMode } from '@gooma/shared';
@@ -48,6 +49,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
   const [focusTick, setFocusTick] = useState(0);
   const [nvAvail, setNvAvail] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [kb, setKb] = useState(kbEnabled);
   const [nvOn, setNvOn] = useState(() => localStorage.getItem('gooma.nvim.enabled') !== '0');
   const [nvOpen, setNvOpen] = useState(false);
   const [cfg, setCfg] = useState(false);
@@ -72,7 +74,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
     const h = (e: KeyboardEvent) => {
       if (e.key !== 'F' || e.altKey || e.metaKey) return;
       if (e.ctrlKey && e.shiftKey) { e.preventDefault(); e.stopPropagation(); setNvOpen((v) => !v); return; }
-      if (e.ctrlKey) return;
+      if (e.ctrlKey || kbEnabled()) return; // Shift+F — klaviatura rejimida havola belgilari uchun
       const t = e.target as HTMLElement | null;
       if (t && (t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .nvim-panel'))) return;
       e.preventDefault(); setNvOpen((v) => !v);
@@ -142,7 +144,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
         <button className="btn" onClick={onTeam}><Users size={16} />Jamoa</button>
         <button className="btn" title="Jamoa (GitHub)" onClick={() => setGhOpen(true)}><GitBranch size={16} />GitHub</button>
         <button className="btn" title="Bulut vazifalari" onClick={() => setCloudOpen(true)}><Cloud size={16} />Bulut</button>
-        {nvReady && <button className="btn" title="Shift+F" onClick={() => setNvOpen((v) => !v)}><SquareTerminal size={16} />Nvim</button>}
+        {nvReady && <button className="btn" title="Ctrl+Shift+F" onClick={() => setNvOpen((v) => !v)}><SquareTerminal size={16} />Nvim</button>}
         {(
           <div className="cfgwrap">
             <button className="btn" aria-label="Sozlamalar" onClick={() => setCfg((v) => !v)}><Settings size={16} /></button>
@@ -152,7 +154,8 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
                 {(['power', 'balanced', 'saver'] as const).map((m) => <label key={m}><input type="radio" name="mmode" checked={mode === m} onChange={() => { setMode(m); void bridge.send({ type: 'settings.update', projectId: project.id, saverMode: m }); }} /> {MODEL_MODE_TITLES[m].long}</label>)}
               </div>
               <label title={planOwner ? undefined : 'Faqat loyiha egasi o‘zgartira oladi'}><input type="checkbox" checked={autoPlan} disabled={!planOwner} onChange={(e) => { setAutoPlan(e.target.checked); void bridge.send({ type: 'settings.update', projectId: project.id, autoApprovePlan: e.target.checked }); }} /> Rejani avtomatik tasdiqlash</label>
-              {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
+              {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Ctrl+Shift+F)</label>}
+              <label><input type="checkbox" checked={kb} onChange={(e) => { setKb(e.target.checked); setKbEnabled(e.target.checked); }} /> Klaviatura rejimi (Vimium)</label>
               <button className="btn" style={{ marginTop: 10 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
               <button className="btn danger" style={{ marginTop: 10 }} onClick={() => { setDelOpen(true); setCfg(false); }}><Trash2 size={16} />Loyihani o‘chirish</button>
               {dbLabel && <div className="tiny muted" style={{ marginTop: 10 }}>Baza: {dbLabel}</div>}

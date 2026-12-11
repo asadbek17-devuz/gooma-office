@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { kbEnabled, setKbEnabled } from '../hints';
 import { bridge } from '../bridge';
 import type { ClaudeLimits, Project, ProjectLiveStatus } from '@gooma/shared';
 import { UserMenu } from '../auth';
@@ -73,6 +74,7 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
             <UserMenu>{(close) => <>
               <button className="btn wide" onClick={() => { close(); setInvOpen(true); }}><Mail size={16} />Takliflar{invCount > 0 && <span className="badgecount">{invCount}</span>}</button>
               <button className="btn wide" disabled={switching} onClick={() => { close(); switchAcc(); }}><UserRoundCog size={16} />Claude akkaunti</button>
+              <label className="tiny" style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '4px 2px' }}><input type="checkbox" defaultChecked={kbEnabled()} onChange={(e) => setKbEnabled(e.target.checked)} /> Klaviatura rejimi (Vimium)</label>
             </>}</UserMenu>
           </div>
         </header>

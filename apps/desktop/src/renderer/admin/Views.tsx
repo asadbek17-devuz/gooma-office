@@ -44,7 +44,7 @@ export function Overview({ o, onUser }: { o: AdminOverview | null; onUser: (id: 
         <div className="card"><div className="cardhead"><h3>Oxirgi 14 kun faolligi</h3><div className="legend tiny muted"><span><i className="d1" />Kirishlar</span><span><i className="d2" />Bajarilgan vazifalar</span></div></div><Chart days={o.days} /></div>
         <div className="card"><div className="cardhead"><h3>Hozir onlayn</h3></div>
           {o.online.length === 0 ? <Empty text="Hozir hech kim onlayn emas" /> : <ul className="onl">{o.online.map((u) => (
-            <li key={u.id} onClick={() => onUser(u.id)}><Avatar name={u.displayName} /><div><b>{u.displayName}</b><div className="tiny muted">@{u.username}</div></div><span className="dot" /></li>))}</ul>}
+            <li key={u.id} data-hint onClick={() => onUser(u.id)}><Avatar name={u.displayName} /><div><b>{u.displayName}</b><div className="tiny muted">@{u.username}</div></div><span className="dot" /></li>))}</ul>}
         </div>
       </div>
     </div>
@@ -70,7 +70,7 @@ export function UsersView({ users, onOpen }: { users: AdminUserRow[]; onOpen: (u
         <thead><tr><Th k="username">Foydalanuvchi</Th><th>Rol</th><th>Holat</th><Th k="last">Oxirgi kirish</Th><Th k="projects" num>Loyihalar</Th><Th k="tasks" num>Vazifalar</Th><Th k="tokens" num>Tokenlar</Th><Th k="created">Ro‘yxatdan o‘tgan</Th></tr></thead>
         <tbody>{rows.length === 0 && <tr><td colSpan={8}><Empty text={q ? 'Hech narsa topilmadi' : 'Hali foydalanuvchilar yo‘q'} /></td></tr>}
           {rows.map((u) => { const [cls, label] = userState(u); return (
-            <tr key={u.id} onClick={() => onOpen(u)}>
+            <tr key={u.id} data-hint onClick={() => onOpen(u)}>
               <td><div className="ucell"><Avatar name={u.displayName} /><div><b>{u.displayName}</b><div className="tiny muted">@{u.username}</div></div></div></td>
               <td><span className={'pill ' + (u.isAdmin ? 'paused' : '')}>{u.isAdmin ? 'Admin' : 'Foydalanuvchi'}</span></td>
               <td><span className={'pill ' + cls}>{label}</span></td>

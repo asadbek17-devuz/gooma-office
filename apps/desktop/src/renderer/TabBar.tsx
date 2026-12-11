@@ -19,7 +19,7 @@ export function TabBar({ tabs, activeId, live, tone, unread, onSelect, onClose, 
       {tabs.map((p, i) => {
         const l = live[p.id];
         return (
-          <div key={p.id} className={'tab' + (p.id === activeId ? ' on' : '')} onClick={() => onSelect(p.id)}
+          <div key={p.id} data-hint className={'tab' + (p.id === activeId ? ' on' : '')} onClick={() => onSelect(p.id)}
             onAuxClick={(e) => { if (e.button === 1) onClose(p.id); }} title={`${p.name} (Ctrl+${i + 1})`}>
             <i className={'ldot ' + tone(p)} />
             <span className="tname">{p.name}</span>

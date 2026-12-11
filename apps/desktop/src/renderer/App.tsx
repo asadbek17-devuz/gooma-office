@@ -11,6 +11,7 @@ import { Projects } from './screens/Projects';
 import { Office } from './screens/Office';
 import { Admin } from './screens/Admin';
 import { TabBar } from './TabBar';
+import { HintsOverlay, NAV_EVENT } from './HintsOverlay';
 import type { Tone } from './TabBar';
 
 type Screen = 'boot' | 'login' | 'projects' | 'team' | 'office' | 'admin';
@@ -31,7 +32,7 @@ export function App() {
   const [k, setK] = useState(0);
   const [note, setNote] = useState('');
   useEffect(() => bridge.remote?.onCreated?.((name) => { setNote(`Telefondan yangi loyiha yaratildi: ${name}`); setTimeout(() => setNote(''), 5000); }), []);
-  return <><AppInner key={k} reset={() => setK((x) => x + 1)} />{note && <div className="toast" style={{ position: 'fixed', zIndex: 99 }}>{note}</div>}</>;
+  return <><AppInner key={k} reset={() => setK((x) => x + 1)} /><HintsOverlay />{note && <div className="toast" style={{ position: 'fixed', zIndex: 99 }}>{note}</div>}</>;
 }
 
 function AppInner({ reset }: { reset: () => void }) {
@@ -53,7 +54,27 @@ function AppInner({ reset }: { reset: () => void }) {
   const sink = useRef<((e: OfficeEvent) => void) | null>(null);
   const activeRef = useRef<string | null>(null);
   const screenRef = useRef<Screen>('boot');
+  const hist = useRef<{ list: Screen[]; i: number }>({ list: [], i: -1 });
+  const navigating = useRef(false);
   activeRef.current = activeId; screenRef.current = screen;
+
+  useEffect(() => {
+    if (screen === 'boot' || screen === 'login') return;
+    const h = hist.current;
+    if (navigating.current) { navigating.current = false; return; }
+    if (h.list[h.i] === screen) return;
+    h.list = [...h.list.slice(0, h.i + 1), screen].slice(-30); h.i = h.list.length - 1;
+  }, [screen]);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const h = hist.current; const d = (e as CustomEvent<number>).detail;
+      const ni = h.i + d; const sc = h.list[ni];
+      if (!sc || (sc === 'office' && !activeRef.current)) return;
+      h.i = ni; navigating.current = true; setScreen(sc);
+    };
+    window.addEventListener(NAV_EVENT, on);
+    return () => window.removeEventListener(NAV_EVENT, on);
+  }, []);
 
   const buf = (id: string) => { let b = buffers.current.get(id); if (!b) { b = []; buffers.current.set(id, b); } return b; };
   const refresh = useCallback(() => bridge.listProjects().then(setProjects).catch(() => {}), []);
