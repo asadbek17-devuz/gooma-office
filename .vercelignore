@@ -1,0 +1,6 @@
+/*
+!/apps
+/apps/*
+!/apps/landing
+/apps/landing/downloads
+!/vercel.json
