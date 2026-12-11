@@ -1,0 +1,22 @@
+{
+  "appId": "uz.gooma.mobile",
+  "appName": "gooma",
+  "webDir": "../mobile/dist",
+  "backgroundColor": "#0B0B0C",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "backgroundColor": "#0B0B0C",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0B0B0C",
+      "overlaysWebView": false
+    }
+  },
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

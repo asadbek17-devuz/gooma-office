@@ -8,6 +8,8 @@
     "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
+    "@capacitor-mlkit/barcode-scanning": "^7.5.0",
+    "@capacitor/core": "^8.6.3",
     "@gooma/office": "workspace:*",
     "@gooma/shared": "workspace:*",
     "lucide-react": "^1.90.0",

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gooma — Claude agentlaringiz bitta ofisda</title>
+<meta name="description" content="gooma — Linux va Windows uchun ilova: Claude agentlari jamoasi o‘yindagidek ofisda ishlaydi. Lokal, shifrlangan, API kalitsiz.">
+<meta name="theme-color" content="#0B0B0C">
+<meta property="og:type" content="website">
+<meta property="og:title" content="gooma — Claude agentlaringiz bitta ofisda">
+<meta property="og:description" content="PM, Arxitektor, dasturchilar va testerlar jamoasi sizning kompyuteringizda ishlaydi. Bepul, lokal, shifrlangan.">
+<meta property="og:image" content="assets/office.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Crect width='120' height='60' rx='14' fill='%230B0B0C'/%3E%3Cpath d='M50.2 17.8A19.5 19.5 0 1 0 50.2 42.2L69.8 17.8A19.5 19.5 0 1 1 69.8 42.2Z' fill='none' stroke='%23FF5A1F' stroke-width='11' stroke-linecap='round' stroke-linejoin='round' transform='translate(12 6) scale(.8)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol><symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4 5 5L8 21l-5-5z"/><path d="M14 5l1-3M19 10l3-1M18 3l1 2M21 6l-2 1"/></symbol><symbol id="i-map" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></symbol><symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol><symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/></symbol><symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></symbol><symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6M12 19h8"/></symbol><symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol><symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8M16 7l3 3"/></symbol><symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-8 10-8 10 8 10 8-4 8-10 8S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol><symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol><symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol><symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-qr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M20 20h1v1"/></symbol><symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></symbol><symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol><symbol id="i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M16 5v14" stroke-width="3.5"/></symbol><symbol id="i-github" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.200-1.500 6.200-6.800a5.300 5.300 0 0 0-1.400-3.700 4.900 4.900 0 0 0-.1-3.700s-1.200-.3-3.800 1.500a13 13 0 0 0-7 0C6.400 1.500 5.200 1.800 5.200 1.800a4.900 4.900 0 0 0-.1 3.700A5.300 5.300 0 0 0 3.700 9.200c0 5.300 3.200 6.500 6.200 6.800a3.400 3.400 0 0 0-.9 2.600V22"/></symbol><symbol id="i-tg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.500 3 2.500 10.500l6 2.200M21.500 3l-3.200 17-9.800-7.300M21.500 3 8.500 12.700 9 19l3-3.500"/></symbol><symbol id="i-yt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 8.200a3 3 0 0 0-2.100-2.100C18 5.600 12 5.600 12 5.600s-6 0-7.900.5A3 3 0 0 0 2 8.200 31 31 0 0 0 1.600 12c0 1.300.1 2.600.4 3.800a3 3 0 0 0 2.100 2.100c1.900.5 7.900.5 7.900.5s6 0 7.900-.5a3 3 0 0 0 2.100-2.100c.3-1.200.4-2.500.4-3.800s-.1-2.600-.4-3.800z"/><path d="m10 15 5-3-5-3z"/></symbol><symbol id="robot" viewBox="0 0 48 48"><rect x="22" y="3" width="4" height="7" rx="2" fill="currentColor"/><circle class="ant" cx="24" cy="4" r="3" fill="currentColor"/><rect x="8" y="10" width="32" height="26" rx="10" fill="currentColor"/><rect x="13" y="16" width="22" height="14" rx="7" fill="#0B0B0C"/><circle cx="19" cy="23" r="3" fill="#F4EFE6"/><circle cx="29" cy="23" r="3" fill="#F4EFE6"/><rect x="14" y="38" width="20" height="7" rx="3.5" fill="currentColor" opacity=".7"/></symbol></defs></svg>
+<a class="skip" href="#main">Asosiy qismga o‘tish</a>
+<header class="nav" id="nav">
+<div class="wrap nav-in">
+<a href="#top" class="brand" aria-label="gooma — bosh sahifa"><span class="logo" role="img" aria-label="gooma"><span aria-hidden="true">g</span><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M50.2 17.8A19.5 19.5 0 1 0 50.2 42.2L69.8 17.8A19.5 19.5 0 1 1 69.8 42.2Z" fill="none" stroke="#FF5A1F" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/></svg><span aria-hidden="true">ma</span></span></a>
+<button class="burger" id="burger" aria-label="Menyuni ochish" aria-expanded="false" aria-controls="menu"><span class="bl"></span><span class="bl"></span><span class="bl"></span></button>
+<nav id="menu" class="menu" aria-label="Asosiy">
+<a href="#imkoniyatlar">Imkoniyatlar</a><a href="#qanday">Qanday ishlaydi</a><a href="#xavfsizlik">Xavfsizlik</a><a href="#faq">FAQ</a>
+<a class="btn primary sm" href="#yuklab-olish"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Yuklab olish</a>
+</nav>
+</div>
+</header>
+<main id="main">
+<section class="hero" id="top">
+<div class="hero-grid" aria-hidden="true"></div><canvas class="fx" id="fx" aria-hidden="true"></canvas><div class="glow g1" aria-hidden="true"></div><div class="glow g2" aria-hidden="true"></div>
+<div class="wrap hero-in">
+<p class="pill"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>Linux va Windows uchun</p>
+<h1>Claude agentlaringiz — <span class="hl">bitta ofisda</span></h1>
+<p class="lead">Oddiy tilda yozing. PM uni kuchli promptlarga aylantiradi, Arxitektor rejalaydi, robotlar xonalar bo‘ylab yurib loyihangizni quradi.</p>
+<div class="cta">
+<a class="btn primary lg" id="hero-linux" href="#yuklab-olish" data-os="linux"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Linux uchun yuklab olish</a>
+<a class="btn ghost lg" id="hero-win" href="#yuklab-olish" data-os="windows"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Windows</a>
+</div>
+<p class="meta" id="hero-meta">v0.1.0 · bepul · lokal ishlaydi</p>
+<ul class="stats" aria-label="Qisqacha raqamlar">
+<li><b><span data-count="15">15</span></b><span>agent rol</span></li>
+<li><b><span data-count="6">6</span></b><span>parallel agent</span></li>
+<li><b>AES-<span data-count="256">256</span></b><span>shifrlash</span></li>
+<li><b><span data-count="100">100</span>%</b><span>lokal</span></li>
+</ul>
+<div class="stage" id="stage">
+<div class="stage-glow" aria-hidden="true"></div>
+<div class="window" id="hero-frame">
+<div class="win-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="win-title">gooma — CRM tizimi</span></div>
+<div class="win-body vid">
+<video id="demo" autoplay muted loop playsinline preload="metadata" poster="assets/demo-poster.jpg" width="1280" height="720" aria-label="gooma ilovasi namoyishi: loyihalar, ofis, PM varianti va progress jadvali"><source src="assets/demo.webm" type="video/webm"></video>
+<button class="vbtn" id="vtoggle" type="button" aria-label="Videoni to‘xtatish" aria-pressed="false"><svg class="ic i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
+<button class="bigplay" id="bigplay" type="button" aria-label="Videoni ijro etish" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="sec-block" id="ekranlar"><div class="wrap">
+<h2>Ekranlar</h2><p class="sub-h">Ilovaning asosiy ko‘rinishlari.</p>
+<div class="tabs" role="tablist" aria-label="Ilova ko‘rinishlari">
+<button role="tab" id="tab0" aria-controls="shotpanel" aria-selected="true" data-i="0">Ofis</button>
+<button role="tab" id="tab1" aria-controls="shotpanel" aria-selected="false" data-i="1">Loyihalar</button>
+<button role="tab" id="tab2" aria-controls="shotpanel" aria-selected="false" data-i="2">Progress jadvali</button>
+</div>
+<div class="window shots reveal" id="shotpanel" role="tabpanel" aria-labelledby="tab0">
+<div class="win-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="win-title" id="win-title">Ofis</span></div>
+<div class="win-body">
+<img src="assets/office.jpg" alt="gooma ofisi: robotlar xonalar orasida yuradi" width="1536" height="708" class="shot active" data-title="Ofis">
+<img src="assets/projects.jpg" alt="Parallel loyihalar ro‘yxati" width="1536" height="708" class="shot" data-title="Loyihalar" loading="lazy">
+<img src="assets/progress.jpg" alt="Progress jadvali va ETA" width="1536" height="708" class="shot" data-title="Progress" loading="lazy">
+</div>
+</div>
+</div></section>
+
+<section class="sec-block alt" id="imkoniyatlar"><div class="wrap">
+<h2>Imkoniyatlar</h2><p class="sub-h">Bitta ilova ichida to‘liq dasturiy jamoa.</p>
+<div class="bento">
+<article class="card b b-lg b1 reveal"><div class="b-txt"><svg class="ic big" aria-hidden="true"><use href="#i-users"/></svg><h3>Butun jamoa bitta ofisda</h3><p>PM, Arxitektor, dasturchilar, server, xavfsizlik va testerlar — hammasi Claude agentlari, o‘yindagidek ofisda ishlaydi.</p></div>
+<div class="b-shot"><img src="assets/office.jpg" alt="" width="1536" height="708" loading="lazy"></div></article>
+<article class="card b b-lg b2 reveal"><div class="b-txt"><svg class="ic big" aria-hidden="true"><use href="#i-wand"/></svg><h3>Oddiy so‘rov — kuchli prompt</h3><p>Siz oddiy tilda yozasiz, PM uni aniq va kuchli promptlarga aylantiradi.</p></div>
+<div class="b-chat" aria-hidden="true"><span class="msg you">CRM kerak, mijozlar ro‘yxati bilan</span><span class="msg pm"><svg class="ic"><use href="#i-wand"/></svg>Rol: senior dasturchi. Modullar: mijozlar, bitimlar, hisobot...</span></div></article>
+<article class="card b b3 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-map"/></svg><h3>Arxitektor reja tuzadi</h3><p>Loyiha modullarga bo‘linadi, har bir modul to‘g‘ri agentga beriladi.</p></article>
+<article class="card b b4 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-table"/></svg><h3>Jadval va ETA</h3><p>Progress jadvalida har bir vazifa holati va tugash vaqti ko‘rinib turadi.</p></article>
+<article class="card b b5 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-layers"/></svg><h3>Parallel loyihalar</h3><p>Bir nechta loyihani bir vaqtda yuriting — har birining o‘z jamoasi bor.</p></article>
+<article class="card b b6 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-phone"/></svg><h3>Telefondan boshqaruv</h3><p>PWA orqali QR bilan ulanasiz. Kanal boshdan-oxir shifrlangan.</p></article>
+<article class="card b b7 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-term"/></svg><h3>Neovim ichida</h3><p>Linuxda Shift+F bosing va kodni to‘g‘ridan-to‘g‘ri Neovim’da oching.</p></article>
+<article class="card b b8 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-db"/></svg><h3>Hammasi lokal</h3><p>Ma’lumotlar sizning kompyuteringizdagi PostgreSQL’da. Server sotib olish shart emas.</p></article>
+</div></div></section>
+
+<section class="sec-block" id="qanday"><div class="wrap">
+<h2>Qanday ishlaydi</h2><p class="sub-h">To‘rt qadam — g‘oyadan tayyor natijagacha.</p>
+<ol class="tl">
+<li class="reveal"><span class="num">1</span><div class="card"><h3>Yozasiz</h3><p>Oddiy tilda nima kerakligini yozasiz. Texnik til shart emas.</p></div></li>
+<li class="reveal"><span class="num">2</span><div class="card"><h3>PM so‘raydi va variant beradi</h3><p>PM aniqlashtiruvchi savollar beradi va bir necha yo‘l taklif qiladi.</p></div></li>
+<li class="reveal"><span class="num">3</span><div class="card"><h3>Arxitektor modullarga bo‘ladi</h3><p>Reja tuziladi, modullar va ularning tartibi belgilanadi.</p></div></li>
+<li class="reveal"><span class="num">4</span><div class="card"><h3>Jamoa quradi, test qiladi, hisobot beradi</h3><p>Dasturchilar yozadi, testerlar tekshiradi, Kotiba yakuniy hisobotni tayyorlaydi.</p></div></li>
+</ol></div></section>
+
+<section class="sec-block alt" id="jamoa"><div class="wrap">
+<h2>Jamoangiz bilan tanishing</h2><p class="sub-h">Har bir robotning o‘z vazifasi bor.</p>
+<div class="team-wrap">
+<button class="arr prev" id="tprev" type="button" aria-label="Oldingi robotlar"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+<div class="team" id="team" tabindex="0" role="group" aria-label="Jamoa a’zolari">
+<div class="role"><svg class="robot" style="color:#FF5A1F" aria-hidden="true"><use href="#robot"/></svg><h3>PM</h3><p>Talabni promptga aylantiradi</p></div><div class="role"><svg class="robot" style="color:#7C9CFF" aria-hidden="true"><use href="#robot"/></svg><h3>Arxitektor</h3><p>Modullar va rejani tuzadi</p></div><div class="role"><svg class="robot" style="color:#3DD6B0" aria-hidden="true"><use href="#robot"/></svg><h3>Frontend</h3><p>Interfeys va ko‘rinish</p></div><div class="role"><svg class="robot" style="color:#FFB020" aria-hidden="true"><use href="#robot"/></svg><h3>Backend</h3><p>Mantiq va ma’lumotlar bazasi</p></div><div class="role"><svg class="robot" style="color:#B38CFF" aria-hidden="true"><use href="#robot"/></svg><h3>Server</h3><p>Joylashtirish va muhit</p></div><div class="role"><svg class="robot" style="color:#FF6B81" aria-hidden="true"><use href="#robot"/></svg><h3>Xavfsizlik</h3><p>Zaifliklarni qidiradi</p></div><div class="role"><svg class="robot" style="color:#5CC8FF" aria-hidden="true"><use href="#robot"/></svg><h3>Tester</h3><p>Sinab, xato topadi</p></div><div class="role"><svg class="robot" style="color:#F4EFE6" aria-hidden="true"><use href="#robot"/></svg><h3>Kotiba</h3><p>Hisobot va yozuvlar</p></div><div class="role"><svg class="robot" style="color:#9BE564" aria-hidden="true"><use href="#robot"/></svg><h3>Tejamkor</h3><p>Limitni tejaydi</p></div>
+</div>
+<button class="arr next" id="tnext" type="button" aria-label="Keyingi robotlar"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
+</div></div></section>
+
+<section class="sec-block" id="xavfsizlik"><div class="wrap">
+<h2>Xavfsizlik</h2><p class="sub-h">Kodingiz va ma’lumotlaringiz sizniki bo‘lib qoladi.</p>
+<div class="split">
+<ul class="secl">
+<li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-lock"/></svg><div><h3>Login va parol</h3><p>Ko‘p foydalanuvchi: har kimning o‘z hisobi va o‘z ma’lumotlari.</p></div></li>
+<li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-shield"/></svg><div><h3>AES-256 shifrlash</h3><p>Ma’lumotlar diskda AES-256 bilan shifrlangan holda saqlanadi.</p></div></li>
+<li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-qr"/></svg><div><h3>Shifrlangan telefon kanali</h3><p>Telefon bilan aloqa boshdan-oxir shifrlangan, QR orqali juftlanadi.</p></div></li>
+<li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-eye"/></svg><div><h3>Kalit hech kimga ko‘rinmaydi</h3><p>Shifrlash kaliti faqat sizda — dastur uni hech qayerga yubormaydi.</p></div></li>
+<li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-ban"/></svg><div><h3>Xavfli buyruqlar bloklangan</h3><p>Agentlar tizimni buzishi mumkin bo‘lgan buyruqlarni bajara olmaydi.</p></div></li>
+</ul>
+<div class="shield-card reveal" aria-hidden="true">
+<svg viewBox="0 0 320 360" class="shield-svg"><defs><linearGradient id="sg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A47"/><stop offset="1" stop-color="#FF5A1F" stop-opacity=".25"/></linearGradient><radialGradient id="sr" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FF5A1F" stop-opacity=".45"/><stop offset="1" stop-color="#FF5A1F" stop-opacity="0"/></radialGradient></defs>
+<circle cx="160" cy="180" r="150" fill="url(#sr)"/><circle class="pulse p1" cx="160" cy="180" r="110" fill="none" stroke="#FF5A1F" stroke-width="2"/><circle class="pulse p2" cx="160" cy="180" r="110" fill="none" stroke="#FF5A1F" stroke-width="2"/><circle class="ring r1" cx="160" cy="180" r="120" fill="none" stroke="#FF5A1F" stroke-opacity=".3" stroke-dasharray="4 10"/><circle class="ring r2" cx="160" cy="180" r="150" fill="none" stroke="#F4EFE6" stroke-opacity=".1"/>
+<path d="M160 40 270 82v90c0 74-48 118-110 148C98 290 50 246 50 172V82z" fill="#141416" stroke="url(#sg)" stroke-width="4" stroke-linejoin="round"/>
+<path d="M160 64 250 98v74c0 60-38 98-90 124-52-26-90-64-90-124V98z" fill="#1B1B1E"/>
+<path class="shackle" d="M134 164v-16a26 26 0 0 1 52 0v16" fill="none" stroke="#FF5A1F" stroke-width="10" stroke-linecap="round"/><g class="lockbody"><rect x="120" y="164" width="80" height="62" rx="12" fill="#FF5A1F"/><circle cx="160" cy="193" r="8" fill="#140700"/><rect x="156" y="195" width="8" height="18" rx="4" fill="#140700"/></g></svg>
+<p class="shield-cap"><span>AES-256</span><span>Lokal</span><span>E2E</span></p>
+</div></div></div></section>
+
+<section class="sec-block alt" id="yuklab-olish"><div class="wrap">
+<h2>Yuklab olish</h2><p class="sub-h" id="dl-sub">gooma v0.1.0 — o‘zingizga mosini tanlang.</p>
+<div class="dls">
+<article class="card dl rec" data-card="dl-appimage"><span class="badge">Tavsiya etiladi</span><svg class="ic big" aria-hidden="true"><use href="#i-term"/></svg><h3>Linux · AppImage</h3><p class="sub">Barcha distributivlar uchun</p><p class="size">Hajmi: 118 MB</p><pre><code>chmod +x gooma-0.1.0-x86_64.AppImage &amp;&amp; ./gooma-0.1.0-x86_64.AppImage</code></pre><a class="btn primary lg" id="dl-appimage" href="downloads/gooma-0.1.0-x86_64.AppImage" download><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Yuklab olish</a><p class="alt-dl">Yoki portativ arxiv: <a href="downloads/gooma-0.1.0-x64.tar.gz" id="dl-tar" download>.tar.gz (112 MB)</a></p></article>
+<div class="dl-stack">
+<article class="card dl soon" data-card="dl-deb"><span class="badge soon-b">Tez orada</span><h3>Linux · .deb</h3><p class="sub">Debian, Ubuntu va hosilalari</p><p class="size">Hajmi: 93 MB</p><pre><code>sudo apt install ./gooma-0.1.0-amd64.deb</code></pre><a class="btn ghost" id="dl-deb" href="#" download><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Yuklab olish</a></article>
+<article class="card dl" data-card="dl-zip"><span class="badge">O‘rnatuvchi</span><h3>Windows · .exe</h3><p class="sub">Windows 10 va yangiroq, 64-bit</p><p class="size">Hajmi: 106 MB</p><pre><code>gooma-setup-0.1.0.exe ni ishga tushiring → Next → Install</code></pre><a class="btn primary" id="dl-exe" href="downloads/gooma-setup-0.1.0.exe" download><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Yuklab olish</a><p class="alt-dl">yoki <a id="dl-zip" href="downloads/gooma-0.1.0-win-x64.zip" download>portativ .zip (131 MB)</a> — o‘rnatmasdan ishlaydi</p></article>
+<article class="card dl phone" data-card="phone"><span class="badge phone-b">Telefon</span><h3>Telefon</h3><p class="sub">Android va iPhone</p><div class="qrnote"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><span><b>iPhone:</b> Safari → Ulashish → Bosh ekranga qo‘shish (QR orqali).</span></div><a class="btn ghost" id="dl-apk" href="downloads/gooma-0.1.0-android.apk" download><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Android APK</a></article>
+</div></div>
+<h3 class="req-h">Talablar</h3>
+<ul class="req"><li><svg class="ic big" aria-hidden="true"><use href="#i-db"/></svg><div><h3>PostgreSQL 14+</h3><p>Lokal ma’lumotlar bazasi</p></div></li><li><svg class="ic big" aria-hidden="true"><use href="#i-key"/></svg><div><h3>Claude akkaunt</h3><p>claude CLI orqali kirish (Gmail)</p></div></li><li><svg class="ic big" aria-hidden="true"><use href="#i-zap"/></svg><div><h3>Node kerak emas</h3><p>Hammasi tayyor holda keladi</p></div></li></ul></div></section>
+
+<section class="sec-block" id="faq"><div class="wrap narrow">
+<h2>Ko‘p so‘raladigan savollar</h2>
+<div class="faqs" id="faqs">
+<details class="faq"><summary>Claude API kaliti kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. gooma o‘z Claude akkauntingiz (Gmail) orqali, claude CLI yordamida kiradi. API kalit olish shart emas.</p></div></details><details class="faq"><summary>Ma’lumotlarim qayerda saqlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Faqat sizning kompyuteringizdagi PostgreSQL bazasida va AES-256 bilan shifrlangan. Hech qanday tashqi serverga yuborilmaydi.</p></div></details><details class="faq"><summary>Server sotib olishim kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Hammasi lokal ishlaydi. Telefon uchun ham alohida server kerak emas.</p></div></details><details class="faq"><summary>Qaysi tizimlar qo‘llab-quvvatlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Linux (AppImage va .deb) va Windows. Neovim integratsiyasi (Shift+F) hozircha faqat Linuxda.</p></div></details><details class="faq"><summary>Node.js o‘rnatish kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Dastur tayyor holda keladi. Faqat PostgreSQL 14+ va claude CLI kerak bo‘ladi.</p></div></details>
+</div></div></section>
+</main>
+
+<footer class="foot"><div class="wrap">
+<div class="fcard">
+<svg class="wave" viewBox="0 0 1200 520" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5A1F" stop-opacity="0"/><stop offset=".45" stop-color="#FF5A1F" stop-opacity=".95"/><stop offset=".8" stop-color="#FF8A4D"/><stop offset="1" stop-color="#FF5A1F" stop-opacity="0"/></linearGradient><filter id="wb1" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="38"/></filter><filter id="wb2" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+<g class="wv"><path d="M-50 430C200 470 330 190 620 250S980 420 1250 120" fill="none" stroke="url(#wg)" stroke-width="90" stroke-linecap="round" filter="url(#wb1)" opacity=".75"/>
+<path d="M-50 430C200 470 330 190 620 250S980 420 1250 120" fill="none" stroke="url(#wg)" stroke-width="5" stroke-linecap="round" filter="url(#wb2)" opacity=".9"/></g></svg>
+<div class="f-top"><a href="#top" class="brand" aria-label="gooma — yuqoriga"><span class="logo" role="img" aria-label="gooma"><span aria-hidden="true">g</span><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M50.2 17.8A19.5 19.5 0 1 0 50.2 42.2L69.8 17.8A19.5 19.5 0 1 1 69.8 42.2Z" fill="none" stroke="#FF5A1F" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/></svg><span aria-hidden="true">ma</span></span></a>
+<nav aria-label="Pastki"><a href="#imkoniyatlar">Imkoniyatlar</a><a href="#qanday">Qanday ishlaydi</a><a href="#xavfsizlik">Xavfsizlik</a><a href="#yuklab-olish">Yuklab olish</a><a href="#faq">FAQ</a></nav></div>
+<div class="f-mid"><div><h2 class="f-h">Ofisingizni bugun oching</h2><p class="f-sub">Bepul, lokal, sizning Claude akkauntingiz bilan.</p></div>
+<div class="f-cta"><a class="btn pill-w" href="#yuklab-olish">Yuklab olish<svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></a><a class="btn pill-o" href="#" aria-label="GitHub sahifasi"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>GitHub</a></div></div>
+<hr class="f-hr">
+<div class="f-bot"><p>© 2026 gooma. Barcha huquqlar himoyalangan. · v<span data-version>0.1.0</span></p>
+<div class="soc"><a href="#" aria-label="GitHub"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></a><a href="#" aria-label="Telegram"><svg class="ic" aria-hidden="true"><use href="#i-tg"/></svg></a><a href="#" aria-label="YouTube"><svg class="ic" aria-hidden="true"><use href="#i-yt"/></svg></a></div></div>
+</div>
+<div class="why" aria-label="Nega gooma?"><p class="why-h">Nega gooma?</p>
+<ul><li><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><div><b>Lokal ishlaydi</b><span>Ma’lumot kompyuteringizda</span></div></li><li><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><div><b>Shifrlangan</b><span>AES-256 va yopiq kanal</span></div></li><li><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg><div><b>Limitni tejaydi</b><span>Tejamkor agent bilan</span></div></li></ul></div>
+</div></footer>
+<script src="main.js"></script>
+</body>
+</html>

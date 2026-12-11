@@ -2,20 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Send, Monitor, Sparkles, Check, Lock, Settings, X } from 'lucide-react';
 import { createOffice, type OfficeHandle } from '@gooma/office';
 import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PmChoice, type PmReport, type ProjectProgress } from '@gooma/shared';
+import { Capacitor } from '@capacitor/core';
 import { useRemote } from './connection';
+import { Logo } from './Logo';
+import { PairScreen } from './PairScreen';
 
 type Feed = { at: string; who: string; text: string; color?: string };
 const PHASE: Record<string, string> = { planning: 'Rejalash', architecture: 'Arxitektura', building: 'Qurilish', testing: 'Test', done: 'Tayyor' };
-
-function Logo() {
-  return (
-    <div className="logo" aria-label="gooma">
-      <span>g</span>
-      <svg viewBox="0 0 120 60" width="34" height="17"><path d={LOGO_OO_PATH} fill="none" stroke="#FF5A1F" strokeWidth="11" strokeLinejoin="round" /></svg>
-      <span>ma</span>
-    </div>
-  );
-}
 
 export function App() {
   const [pid, setPid] = useState<string | null>(null);
@@ -49,7 +42,7 @@ export function App() {
   const buffer = useRef<OfficeEvent[]>([]);
   const onEvent = useCallback((e: OfficeEvent) => { if (office.current) apply(e); else buffer.current.push(e); }, [apply]);
   const onReady = useCallback((h: OfficeEvent[]) => { for (const e of h) onEvent(e); }, [onEvent]);
-  const { online, secure, projects, error, send, forget } = useRemote(onEvent, onReady);
+  const { online, secure, projects, error, send, forget, pair, unpaired } = useRemote(onEvent, onReady);
 
   useEffect(() => { if (!pid && projects.length) setPid(projects[0].id); }, [projects, pid]);
   useEffect(() => {
@@ -70,6 +63,7 @@ export function App() {
   const choose = (optionId?: string, c?: string) => { if (!pid || !choice) return; send({ type: 'pm.choose', projectId: pid, choiceId: choice.id, optionId, custom: c }); setChoice(null); setCustom(''); };
   const selLog = useMemo(() => (sel ? logs[sel] ?? [] : []), [sel, logs]);
 
+  if (unpaired && Capacitor.isNativePlatform()) return <PairScreen onPair={pair} error={error} />;
   return (
     <div className="app">
       <header>

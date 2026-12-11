@@ -1,0 +1,269 @@
+// Yuklab olish havolalari — faqat shu yerni o‘zgartiring.
+// GitHub Releases ishlatsangiz, URL'larni to‘liq manzilga almashtiring.
+const DOWNLOADS = {
+  version: '0.1.0',
+  linuxAppImage: 'downloads/gooma-0.1.0-x86_64.AppImage',
+  linuxTar: 'downloads/gooma-0.1.0-x64.tar.gz',
+  linuxDeb: 'downloads/gooma-0.1.0-amd64.deb',
+  windowsExe: 'downloads/gooma-setup-0.1.0.exe',
+  windowsZip: 'downloads/gooma-0.1.0-win-x64.zip',
+  android: 'downloads/gooma-0.1.0-android.apk',
+  // Qaysi fayllar tayyor ekanini belgilang (false = "Tez orada")
+  available: { linuxAppImage: true, linuxTar: true, linuxDeb: true, windowsExe: true, windowsZip: true, android: true },
+};
+
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const D = DOWNLOADS;
+
+  // Versiya
+  $$('[data-version]').forEach(e => (e.textContent = D.version));
+  $('#hero-meta').textContent = `v${D.version} · bepul · lokal ishlaydi`;
+  $('#dl-sub').textContent = `gooma v${D.version} — o‘zingizga mosini tanlang.`;
+
+  // Havolalar
+  const map = { 'dl-appimage': 'linuxAppImage', 'dl-tar': 'linuxTar', 'dl-deb': 'linuxDeb', 'dl-zip': 'windowsZip', 'dl-exe': 'windowsExe', 'dl-apk': 'android' };
+  for (const [id, key] of Object.entries(map)) {
+    const a = document.getElementById(id), card = a.closest('.dl');
+    if (a.classList.contains('btn') === false && D.available[key]) { a.href = D[key]; a.setAttribute('download', ''); continue; }
+    if (D.available[key]) { a.href = D[key]; a.setAttribute('download', ''); card.classList.remove('soon'); const b = $('.badge.soon-b', card); if (b) b.remove(); }
+    else { a.removeAttribute('href'); a.removeAttribute('download'); a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; }
+  }
+  const hl = $('#hero-linux'), hw = $('#hero-win');
+  if (D.available.linuxAppImage) { hl.href = D.linuxAppImage; hl.setAttribute('download', ''); }
+  if (D.available.windowsExe) { hw.href = D.windowsExe; hw.setAttribute('download', ''); } else if (D.available.windowsZip) { hw.href = D.windowsZip; hw.setAttribute('download', ''); }
+
+  // OS aniqlash
+  const ua = (navigator.userAgentData?.platform || navigator.platform || '') + ' ' + navigator.userAgent;
+  const os = /win/i.test(ua) ? 'windows' : /linux|x11/i.test(ua) && !/android/i.test(ua) ? 'linux' : 'other';
+  if (os === 'windows') {
+    hw.className = 'btn primary lg is-os'; hl.className = 'btn ghost lg';
+    hw.textContent = ''; hw.insertAdjacentHTML('beforeend', hl.querySelector('svg').outerHTML + 'Windows uchun yuklab olish');
+    hl.lastChild.textContent = 'Linux';
+    hw.parentNode.insertBefore(hw, hl);
+  } else if (os === 'linux') hl.classList.add('is-os');
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Menyu
+  const burger = $('#burger'), menu = $('#menu');
+  const setMenu = o => {
+    menu.classList.toggle('open', o);
+    burger.setAttribute('aria-expanded', o);
+    burger.setAttribute('aria-label', o ? 'Menyuni yopish' : 'Menyuni ochish');
+  };
+  burger.addEventListener('click', () => setMenu(!menu.classList.contains('open')));
+  $$('a', menu).forEach(a => a.addEventListener('click', () => setMenu(false)));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && menu.classList.contains('open')) { setMenu(false); burger.focus(); } });
+
+  // Skrinshot tablari
+  const tabs = $$('.tabs [role=tab]'), shots = $$('.shot'), title = $('#win-title'), panel = $('#shotpanel');
+  let cur = 0, timer;
+  const show = i => {
+    shots.forEach((s, k) => s.classList.toggle('active', k === i));
+    tabs.forEach((t, k) => { t.setAttribute('aria-selected', k === i); t.tabIndex = k === i ? 0 : -1; });
+    panel.setAttribute('aria-labelledby', 'tab' + i);
+    title.textContent = shots[i].dataset.title; cur = i;
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => { show(i); clearInterval(timer); });
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = (i + d + tabs.length) % tabs.length; show(n); tabs[n].focus(); clearInterval(timer); }
+    });
+  });
+  show(0);
+  if (!reduce) timer = setInterval(() => show((cur + 1) % shots.length), 5000);
+
+  // Hero video
+  const vid = $('#demo'), vt = $('#vtoggle'), big = $('#bigplay'), frame = $('#hero-frame');
+  let userPaused = reduce;
+  const sync = () => {
+    const paused = vid.paused;
+    vt.setAttribute('aria-pressed', paused);
+    vt.setAttribute('aria-label', paused ? 'Videoni ijro etish' : 'Videoni to‘xtatish');
+    big.hidden = !(paused && userPaused);
+  };
+  const play = () => { const p = vid.play(); if (p && p.catch) p.catch(() => { userPaused = true; sync(); }); };
+  if (reduce) { vid.removeAttribute('autoplay'); vid.pause(); }
+  vt.addEventListener('click', () => { if (vid.paused) { userPaused = false; play(); } else { userPaused = true; vid.pause(); } sync(); });
+  big.addEventListener('click', () => { userPaused = false; play(); });
+  vid.addEventListener('play', sync); vid.addEventListener('pause', sync);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting && !vid.paused) vid.pause();
+      else if (e.isIntersecting && vid.paused && !userPaused) play();
+    }), { threshold: .25 }).observe(frame);
+  }
+  sync();
+
+  // Perspektiva tiltni scrollda tekislash
+  const stage = $('#stage');
+  if (!reduce) {
+    let raf = 0;
+    const upd = () => { raf = 0; const t = Math.max(0, 1 - scrollY / (innerHeight * .55)); stage.style.setProperty('--tilt', t.toFixed(3)); };
+    addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive: true });
+    upd();
+  } else stage.style.setProperty('--tilt', 0);
+
+  // Jamoa skrolleri
+  const team = $('#team'), tp = $('#tprev'), tn = $('#tnext');
+  const upArr = () => { tp.disabled = team.scrollLeft < 8; tn.disabled = team.scrollLeft + team.clientWidth >= team.scrollWidth - 8; };
+  const step = () => (team.querySelector('.role').offsetWidth + 18) * 2;
+  tp.addEventListener('click', () => team.scrollBy({ left: -step(), behavior: reduce ? 'auto' : 'smooth' }));
+  tn.addEventListener('click', () => team.scrollBy({ left: step(), behavior: reduce ? 'auto' : 'smooth' }));
+  team.addEventListener('scroll', upArr, { passive: true }); addEventListener('resize', upArr); upArr();
+
+  // FAQ — silliq ochilish/yopilish (bir vaqtda bittasi ochiq)
+  const faqs = $$('.faq');
+  const dur = reduce ? 0 : 380, ease = 'cubic-bezier(.22,.8,.3,1)';
+  const anim = (d, open) => {
+    const body = $('.faq-b', d);
+    if (d._a) d._a.cancel();
+    if (open) {
+      d.open = true; d.classList.add('is-open');
+      const h = body.scrollHeight;
+      d._a = body.animate([{ height: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }], { duration: dur, easing: ease });
+      d._a.onfinish = () => { d._a = null; };
+    } else {
+      d.classList.remove('is-open');
+      const h = body.offsetHeight;
+      d._a = body.animate([{ height: h + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: dur, easing: ease });
+      d._a.onfinish = () => { d.open = false; d._a = null; };
+    }
+  };
+  faqs.forEach(d => {
+    d.classList.toggle('is-open', d.open);
+    $('summary', d).addEventListener('click', e => {
+      e.preventDefault();
+      const willOpen = !d.classList.contains('is-open');
+      if (willOpen) faqs.forEach(o => { if (o !== d && o.classList.contains('is-open')) anim(o, false); });
+      anim(d, willOpen);
+    });
+  });
+
+  // Sarlavha so‘zlarini ajratish (kirish animatsiyasi uchun)
+  (() => {
+    const h = $('h1'); let i = 0;
+    const split = node => {
+      [...node.childNodes].forEach(n => {
+        if (n.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          n.textContent.split(/(\s+)/).forEach(t => {
+            if (!t) return;
+            if (/^\s+$/.test(t)) frag.append(' ');
+            else { const w = document.createElement('span'); w.className = 'w'; w.style.setProperty('--i', i++); w.textContent = t; frag.append(w); }
+          });
+          n.replaceWith(frag);
+        } else if (n.nodeType === 1) split(n);
+      });
+    };
+    split(h);
+  })();
+
+  // Robotlarga faza
+  $$('.role .robot').forEach((r, i) => r.style.setProperty('--r', i));
+
+  // Paydo bo‘lish animatsiyasi (stagger --i)
+  $$('main h2, main .sub-h').forEach(e => e.classList.add('reveal'));
+  $$('.bento, .tl, .secl, .dls, .dl-stack, .req, .faqs, .team').forEach(g => {
+    [...g.children].forEach((c, i) => { c.classList.add('reveal'); c.style.setProperty('--i', i); });
+  });
+  $$('.stage, .tabs, .req-h, .shield-card').forEach(e => e.classList.add('reveal'));
+  const els = $$('.reveal');
+  const markDone = e => setTimeout(() => e.classList.add('done'), 1300 + (parseFloat(e.style.getPropertyValue('--i')) || 0) * 90);
+  if ('IntersectionObserver' in window && !reduce) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); markDone(e.target); io.unobserve(e.target); } }), { threshold: .12 });
+    els.forEach(e => io.observe(e));
+  } else els.forEach(e => e.classList.add('in', 'done'));
+
+  // Raqamlar sanash
+  const counters = $$('[data-count]');
+  const runCount = el => {
+    const to = +el.dataset.count, t0 = performance.now(), d = 1500;
+    const f = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 4); el.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  };
+  if (!reduce && 'IntersectionObserver' in window) {
+    counters.forEach(c => (c.textContent = '0'));
+    const co = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { runCount(e.target); co.unobserve(e.target); } }), { threshold: .6 });
+    counters.forEach(c => co.observe(c));
+  }
+
+  // Sarlavha (header) holati
+  const nav = $('#nav');
+  const navUpd = () => nav.classList.toggle('scrolled', scrollY > 12);
+  addEventListener('scroll', navUpd, { passive: true }); navUpd();
+
+  // Scroll-spy
+  const links = $$('.menu a[href^="#"]:not(.btn)');
+  const secs = links.map(a => $(a.getAttribute('href'))).filter(Boolean);
+  const spy = () => {
+    const y = scrollY + innerHeight * .35; let cur = null;
+    [...secs, $('#yuklab-olish')].forEach(s => { if (s.offsetTop <= y) cur = s.id; });
+    links.forEach(a => { const on = a.getAttribute('href') === '#' + cur; a.classList.toggle('active', on); on ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
+  };
+  addEventListener('scroll', spy, { passive: true }); addEventListener('resize', spy); spy();
+
+  // Timeline chizig‘i scrollga bog‘liq
+  const tl = $('.tl'), items = $$('.tl li');
+  const tlUpd = () => {
+    const r = tl.getBoundingClientRect(), mid = innerHeight * .6;
+    tl.style.setProperty('--p', Math.max(0, Math.min(1, (mid - r.top) / r.height)).toFixed(4));
+    items.forEach(li => { const n = $('.num', li).getBoundingClientRect(); if (n.top + n.height / 2 < mid) li.classList.add('reached'); else li.classList.remove('reached'); });
+  };
+  if (reduce) items.forEach(li => li.classList.add('reached'));
+  else { addEventListener('scroll', tlUpd, { passive: true }); addEventListener('resize', tlUpd); tlUpd(); }
+
+  // Bento: kursor nuri + 3D tilt
+  if (!reduce && matchMedia('(hover:hover) and (pointer:fine)').matches) {
+    $$('.bento .b').forEach(c => {
+      c.classList.add('tilt');
+      c.addEventListener('pointermove', e => {
+        const r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+        c.style.setProperty('--mx', x + 'px'); c.style.setProperty('--my', y + 'px');
+        c.style.setProperty('--ry', ((x / r.width - .5) * 7).toFixed(2) + 'deg');
+        c.style.setProperty('--rx', ((.5 - y / r.height) * 7).toFixed(2) + 'deg');
+      });
+      c.addEventListener('pointerleave', () => { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); });
+    });
+  }
+
+  // Jamoa skrolleri o‘zi sekin suriladi (foydalanuvchi tegsa to‘xtaydi)
+  if (!reduce) {
+    let drift = true, vis = false, pos = 0, dir = 1;
+    const stop = () => { if (!drift) return; drift = false; team.classList.remove('drifting'); };
+    ['pointerenter', 'touchstart', 'wheel', 'focusin', 'pointerdown'].forEach(ev => team.addEventListener(ev, stop, { passive: true }));
+    [tp, tn].forEach(b => b.addEventListener('click', stop));
+    new IntersectionObserver(es => es.forEach(e => (vis = e.isIntersecting)), { threshold: .3 }).observe(team);
+    team.classList.add('drifting');
+    const loop = () => {
+      if (!drift) return;
+      if (vis && !document.hidden) {
+        const max = team.scrollWidth - team.clientWidth;
+        if (max > 0) { pos = Math.max(0, Math.min(max, pos + dir * .45)); if (pos >= max || pos <= 0) dir = -dir; team.scrollLeft = pos; }
+      } else pos = team.scrollLeft;
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  // Hero zarrachalari (ekrandan chiqsa to‘xtaydi)
+  const cv = $('#fx');
+  if (!reduce && cv.getContext) {
+    const g = cv.getContext('2d'), hero = $('#top'); let W = 0, H = 0, run = false, ps = [];
+    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const size = () => { W = hero.clientWidth; H = hero.clientHeight; cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(Math.min(46, W / 28)); ps = Array.from({ length: n }, () => ({ x: Math.random() * W, y: Math.random() * H, r: .8 + Math.random() * 1.8, v: .12 + Math.random() * .3, a: .15 + Math.random() * .45, o: Math.random() * 6.28, c: Math.random() < .7 ? '255,90,31' : '244,239,230' })); };
+    const frame = t => {
+      if (!run) return;
+      g.clearRect(0, 0, W, H);
+      ps.forEach(p => { p.y -= p.v; if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
+        const x = p.x + Math.sin(t / 1800 + p.o) * 14; g.fillStyle = `rgba(${p.c},${(p.a * (.6 + .4 * Math.sin(t / 900 + p.o))).toFixed(3)})`; g.beginPath(); g.arc(x, p.y, p.r, 0, 6.283); g.fill(); });
+      requestAnimationFrame(frame);
+    };
+    size(); addEventListener('resize', size);
+    new IntersectionObserver(es => es.forEach(e => { const on = e.isIntersecting && !document.hidden; if (on && !run) { run = true; requestAnimationFrame(frame); } else if (!on) run = false; })).observe(hero);
+  }
+})();
