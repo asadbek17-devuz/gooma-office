@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { createDb, type Db, type FieldCipher } from '@gooma/db';
 import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type PlanStack, type PlanProposal, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits, type TeamMember, type CloudBridge, type GithubBridge } from '@gooma/shared';
 import { homedir, tmpdir } from 'node:os';
@@ -526,8 +527,15 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     } catch (e: any) { emitScoped((cmd as any).projectId)({ type: 'error', message: String(e?.message ?? e) }); }
   }
 
+  const execGitOut = (cwd: string, args: string[]) => new Promise<string>((res, rej) => execFile('git', args, { cwd, timeout: 10000 }, (e, out) => e ? rej(e) : res(String(out))));
   const cloudSvc = new Cloud(opts.cloudDeps);
-  const cloudCtx = async (pid: string) => { const p = await db.getProject(pid); if (!p) throw new Error('Loyiha topilmadi'); const s = await db.getSyncSettings(pid); return { path: p.path, name: p.name, url: s.remoteUrl, repo: slugFromRemote(s.remoteUrl) }; };
+  const cloudCtx = async (pid: string) => { const p = await db.getProject(pid); if (!p) throw new Error('Loyiha topilmadi'); const s = await db.getSyncSettings(pid);
+    let url = s.remoteUrl;
+    if (!url) { // repo gooma'dan tashqarida ulangan bo'lishi mumkin — papkadagi haqiqiy `origin` ni olamiz va eslab qolamiz
+      try { url = (await execGitOut(p.path, ['remote', 'get-url', 'origin'])).trim() || undefined; } catch { url = undefined; }
+      if (url && slugFromRemote(url)) await db.setSyncSettings(pid, { remoteUrl: url }).catch(() => {});
+    }
+    return { path: p.path, name: p.name, url, repo: slugFromRemote(url) }; };
   const noRepo = { ok: false as const, error: 'Avval GitHub repo ulang (1-qadam)' };
   const cloud: CloudBridge = {
     async info(pid) { const c = await cloudCtx(pid); return cloudSvc.info(c.path, c.url); },

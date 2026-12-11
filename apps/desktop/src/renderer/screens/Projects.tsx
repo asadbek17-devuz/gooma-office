@@ -105,7 +105,7 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
             return (
               <div className={'card proj' + (miss ? ' miss' : '')} key={p.id}>
                 <div className="rhead">
-                  <b className="pname" title={p.name}>{p.name}</b>
+                  <b className="pnm" title={p.name}>{p.name}</b>
                   <span className={'schip ' + chip[0]}><i className="dot" />{chip[1]}</span>
                 </div>
                 <div className="ppath mono" title={p.path}><FolderOpen size={13} /><span>{p.path}</span></div>
