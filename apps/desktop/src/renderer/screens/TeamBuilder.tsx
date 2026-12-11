@@ -4,6 +4,7 @@ import type { ReportInterval, RoleId, SaverMode, TeamConfig } from '@gooma/share
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
 import { Bot } from '../Bot';
+import { ArrowRight, Lock, Minus, Plus } from 'lucide-react';
 
 const REPORTS: [ReportInterval, string][] = [['15m', 'Har 15 daqiqada'], ['30m', 'Har 30 daqiqada'], ['on_task_done', 'Vazifa tugaganda'], ['end_of_day', 'Kun oxirida']];
 const SAVERS: [SaverMode, string][] = [['saver', 'Tejamkor'], ['balanced', 'Muvozanat'], ['power', 'Kuchli']];
@@ -51,10 +52,10 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
                 </div>
                 <div className="desc">{r.description}</div>
                 <div className="counter">
-                  {r.locked ? <span className="lockline">Qulflangan · doim 1 ta</span> : (<>
-                    <button className="sq" aria-label="Kamaytirish" disabled={n <= r.min} onClick={() => bump(r.id, -1)}>−</button>
+                  {r.locked ? <span className="lockline ih"><Lock size={14} />Qulflangan · doim 1 ta</span> : (<>
+                    <button className="sq" aria-label="Kamaytirish" disabled={n <= r.min} onClick={() => bump(r.id, -1)}><Minus size={18} /></button>
                     <span className="num">{n}</span>
-                    <button className="sq plus" aria-label="Ko‘paytirish" disabled={n >= r.max} onClick={() => bump(r.id, 1)}>+</button>
+                    <button className="sq plus" aria-label="Ko‘paytirish" disabled={n >= r.max} onClick={() => bump(r.id, 1)}><Plus size={18} /></button>
                   </>)}
                 </div>
               </div>
@@ -80,7 +81,7 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
         </div>
         <div className="bottombar">
           <div className="stats"><span><b>{total}</b>agent</span><span>Hisobot: {REPORTS.find(([v]) => v === report)?.[1]}</span><span>Rejim: {SAVERS.find(([v]) => v === saver)?.[1]}</span></div>
-          <button className="btn primary big" disabled={!ok} onClick={create}>Ofisni ochish →</button>
+          <button className="btn primary big" disabled={!ok} onClick={create}>Ofisni ochish<ArrowRight size={18} /></button>
         </div>
       </div>
     </div>

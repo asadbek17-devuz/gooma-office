@@ -4,6 +4,7 @@ import { authStatus, login } from './auth.js';
 import { createClaudeRunner, type Runner } from './claude-runner.js';
 import { runTask } from './executor.js';
 import { createFakeRunner } from './fake-runner.js';
+import { Decisions } from './decisions.js';
 import { ensureMemory, updateMemory } from './memory.js';
 import { planFromPrompt } from './pm.js';
 import { Reports } from './reports.js';
@@ -12,7 +13,7 @@ import { Scheduler } from './scheduler.js';
 import type { AgentState, ProjectCtx } from './types.js';
 import { ensureRepo } from './worktrees.js';
 
-export interface EngineOptions { databaseUrl?: string; claudeBin?: string; onEvent: (e: OfficeEvent) => void; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; }
+export interface EngineOptions { databaseUrl?: string; claudeBin?: string; onEvent: (e: OfficeEvent) => void; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; /** Foydalanuvchi qarorga javob bermasa, PM tavsiyasi qo'llanadigan muddat (ms). Standart 10 daqiqa; 0 = o'chirilgan. */ choiceTimeoutMs?: number; }
 export interface Engine {
   send(cmd: EngineCommand): Promise<void>;
   listProjects(): Promise<Project[]>;
@@ -71,6 +72,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     };
     ctx.scheduler = new Scheduler(ctx, (a, t) => runTask(ctx, a, t));
     ctx.reports = new Reports(ctx);
+    ctx.decisions = new Decisions(ctx, opts.choiceTimeoutMs ?? 600_000);
     ctx.scheduler.onTaskDone = async (t, out) => { await updateMemory(ctx, t.title, out); await ctx.reports.onTaskDone(); };
     ctx.scheduler.paused = project.status === 'paused';
     ctxs.set(projectId, ctx);
@@ -100,9 +102,10 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           ctx.feed('Siz', cmd.text, '#F2F2F2');
           ctx.emit({ type: 'agent.status', agentId: pm.info.id, status: 'thinking', bubble: 'Reja tuzmoqda…' });
           try {
-            const { tasks, questions } = await planFromPrompt(ctx, cmd.text);
+            const { tasks, questions, choices } = await planFromPrompt(ctx, cmd.text);
             for (const t of tasks) ctx.emit({ type: 'task.created', task: t });
             ctx.feed('PM', tasks.length ? `${tasks.length} ta vazifa yaratildi` : "Vazifa yaratilmadi", '#FF5A1F');
+            await ctx.decisions.add(choices);
             for (const q of questions) ctx.feed('PM', `Savol: ${q}`, '#FF5A1F');
             ctx.emit({ type: 'agent.status', agentId: pm.info.id, status: questions.length ? 'waiting' : 'idle', bubble: questions[0] });
             ctx.scheduler.kick();
@@ -125,6 +128,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           c.project = (await db.updateProject(cmd.projectId, { permissionMode: cmd.permissionMode, saverMode: cmd.saverMode, reportInterval: cmd.reportInterval })) ?? c.project;
           c.reports.start(); return;
         }
+        case 'pm.choose': { const c = await load(cmd.projectId); await c.decisions.resolve(cmd.choiceId, cmd.optionId, cmd.custom); return; }
         case 'approval.answer': pending.get(cmd.requestId)?.(cmd.approved); return;
       }
     } catch (e: any) { emit({ type: 'error', message: String(e?.message ?? e) }); }
@@ -136,6 +140,6 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     authStatus: () => authStatus(opts.claudeBin),
     login: () => login(opts.claudeBin),
     async idle() { await Promise.all([...ctxs.values()].map((c) => c.scheduler.drain())); },
-    async shutdown() { for (const c of ctxs.values()) { c.reports.stop(); c.scheduler.paused = true; } await db.close(); },
+    async shutdown() { for (const c of ctxs.values()) { c.reports.stop(); c.decisions.stop(); c.scheduler.paused = true; } await db.close(); },
   };
 }

@@ -3,6 +3,7 @@ import type { Db } from '@gooma/db';
 import type { Runner } from './claude-runner.js';
 import type { Saver } from './saver.js';
 import type { Scheduler } from './scheduler.js';
+import type { Decisions } from './decisions.js';
 import type { Reports } from './reports.js';
 
 export interface AgentState { info: AgentInfo; busy: boolean; sessionId?: string; memoryOffset: number }
@@ -19,4 +20,5 @@ export interface ProjectCtx {
   askApproval(r: ApprovalRequest): Promise<boolean>;
   scheduler: Scheduler;
   reports: Reports;
+  decisions: Decisions;
 }

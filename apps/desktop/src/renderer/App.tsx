@@ -47,6 +47,6 @@ export function App() {
   if (screen === 'team') return <TeamBuilder onCreated={created} onBack={() => setScreen('projects')} />;
   if (screen === 'office' && project)
     return <Office project={project} state={state} buffer={buffer.current} sink={sink} push={push}
-      approval={approval} onApprovalDone={() => setApproval(null)} onTeam={() => setScreen('projects')} />;
+      approval={approval} onApprovalDone={() => setApproval(null)} onTeam={() => setScreen('projects')} onChoiceDone={(id) => dispatch({ type: 'choice.done', id })} />;
   return <Projects onNew={() => setScreen('team')} onOpen={open} />;
 }

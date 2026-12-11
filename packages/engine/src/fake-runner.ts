@@ -15,7 +15,14 @@ function planJson(spec: RunSpec): string {
   if (has('backend')) tasks.push({ title: 'API va ma\'lumotlar bazasi', role: 'backend', prompt: 'Mahsulotlar va buyurtmalar uchun REST API va PostgreSQL sxemasini yozing.', dependsOn: [] });
   if (has('frontend')) tasks.push({ title: 'Do\'kon interfeysi', role: 'frontend', prompt: 'Mahsulotlar ro\'yxati va savat sahifasini yozing.', dependsOn: has('backend') ? [0] : [] });
   if (has('server')) tasks.push({ title: 'Docker va CI', role: 'server', prompt: 'Dockerfile va CI konfiguratsiyasini yozing.', dependsOn: tasks.map((_, i) => i) });
-  return '```json\n' + JSON.stringify({ tasks, questions: [] }) + '\n```';
+  const fe = tasks.findIndex((t) => t.role === 'frontend');
+  const choices = fe < 0 ? [] : [
+    { question: 'To\u2018lov tizimi qaysi bo\u2018lsin?', affects: [fe], advice: 'O\u2018zbekistonda Click eng keng tarqalgan va ulanishi oson, shuning uchun boshlash uchun mos.',
+      options: [{ title: 'Click', detail: 'Keng tarqalgan, hujjatlari yaxshi', recommended: true }, { title: 'Payme', detail: 'Ommabop, komissiyasi biroz yuqori', recommended: false }, { title: 'Uzum', detail: 'Yangi, nasiya imkoniyati bor', recommended: false }] },
+    { question: 'Dizayn uslubi qanday bo\u2018lsin?', affects: [fe], advice: 'Minimal uslub tez yoziladi va hamma qurilmada yaxshi ko\u2018rinadi.',
+      options: [{ title: 'Minimal', detail: 'Toza va tez', recommended: true }, { title: 'Rang-barang', detail: 'Yorqin, yoshlarga mos', recommended: false }] },
+  ];
+  return '```json\n' + JSON.stringify({ tasks, questions: [], choices }) + '\n```';
 }
 
 function fakeText(spec: RunSpec): string {

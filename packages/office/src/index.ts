@@ -1,3 +1,5 @@
+// CSP unsafe-eval ni taqiqlaydi (Electron xavfsizligi) — PixiJS uchun eval'siz shader yo'li.
+import 'pixi.js/unsafe-eval';
 import { Application } from 'pixi.js';
 import type { OfficeEvent } from '@gooma/shared';
 import { OfficeScene } from './scene';

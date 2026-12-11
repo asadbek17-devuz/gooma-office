@@ -10,6 +10,8 @@ export type Executor = (agent: AgentState, task: Task) => Promise<{ ok: boolean;
 
 export class Scheduler {
   paused = false;
+  /** Foydalanuvchi qarorini kutayotgan vazifalar — ishga tushirilmaydi. */
+  held = new Set<string>();
   onTaskDone?: (t: Task, output: string) => Promise<void> | void;
   private ticking = false; private again = false; private active = new Set<Promise<void>>();
   constructor(private ctx: ProjectCtx, private execute: Executor) {}
@@ -41,7 +43,7 @@ export class Scheduler {
     const tasks = await ctx.db.listTasks(ctx.project.id);
     const byId = new Map(tasks.map((t) => [t.id, t]));
     for (const t of tasks) {
-      if (t.status !== 'queued') continue;
+      if (t.status !== 'queued' || this.held.has(t.id)) continue;
       const deps = t.dependsOn.map((d) => byId.get(d));
       if (deps.some((d) => !d || d.status === 'failed' || d.status === 'blocked')) {
         await this.set(t, { status: 'blocked' });

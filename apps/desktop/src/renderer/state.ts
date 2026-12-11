@@ -1,4 +1,4 @@
-import type { AgentInfo, OfficeEvent, PmReport, Task, UsageStats } from '@gooma/shared';
+import type { AgentInfo, OfficeEvent, PmChoice, PmReport, Task, UsageStats } from '@gooma/shared';
 
 export interface FeedItem { at: string; who: string; text: string; color?: string }
 export interface OfficeState {
@@ -8,13 +8,15 @@ export interface OfficeState {
   feed: FeedItem[];
   logs: Record<string, string[]>;
   agents: Record<string, AgentInfo>;
+  choices: PmChoice[];
 }
-export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {} };
+export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [] };
 
-export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent };
+export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent } | { type: 'choice.done'; id: string };
 
 export function reducer(s: OfficeState, a: Action): OfficeState {
   if (a.type === 'reset') return initialState;
+  if (a.type === 'choice.done') return { ...s, choices: s.choices.filter((c) => c.id !== a.id) };
   const e = a.e;
   switch (e.type) {
     case 'usage': return { ...s, usage: e.usage };
@@ -35,6 +37,7 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
       const a0 = s.agents[e.agentId];
       return a0 ? { ...s, agents: { ...s.agents, [e.agentId]: { ...a0, status: e.status, bubble: e.bubble } } } : s;
     }
+    case 'pm.options': return s.choices.some((c) => c.id === e.choice.id) ? s : { ...s, choices: [...s.choices, e.choice] };
     default: return s;
   }
 }

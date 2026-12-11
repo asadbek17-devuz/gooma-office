@@ -134,3 +134,22 @@ aside h3 { font-size: 16px; }
 .modal .card { width: 480px; display: flex; flex-direction: column; gap: 12px; border-radius: 22px; padding: 24px; animation: rise .2s; }
 .modal pre { background: var(--ink); padding: 12px; border-radius: 10px; white-space: pre-wrap; margin: 0; color: var(--orange-2); }
 .row { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* Ikonkali sarlavhalar va nuqta */
+.ih { display: inline-flex; align-items: center; gap: 8px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; margin-right: 6px; }
+
+/* PM variantlari */
+.choice { border-color: rgba(255, 90, 31, .45) !important; background: linear-gradient(180deg, rgba(255, 90, 31, .10), transparent 60%), var(--desk) !important; animation: rise .3s; }
+.choice h3 { font-size: 17px; line-height: 1.3; }
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opt { position: relative; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 12px 40px 12px 14px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--ink); color: var(--paper); cursor: pointer; font: inherit; transition: border-color .15s, background .15s; }
+.opt:hover { border-color: var(--orange); background: #151210; }
+.opt.rec { border-color: rgba(255, 90, 31, .6); }
+.ot { display: flex; align-items: center; gap: 8px; } .ot b { font: 600 15px var(--head); }
+.od { font-size: 13px; color: var(--muted); }
+.tag { display: inline-flex; align-items: center; gap: 4px; font: 600 11px var(--head); color: #fff; background: var(--orange); padding: 2px 8px; border-radius: 99px; }
+.oc { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--line-2); transition: color .15s; } .opt:hover .oc { color: var(--orange); }
+.advice { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: #D6D6DA; background: rgba(255, 200, 97, .08); border: 1px solid rgba(255, 200, 97, .25); border-radius: 12px; padding: 10px 12px; }
+.advice svg { color: #FFC861; flex: none; margin-top: 2px; }
+.customrow { display: flex; gap: 8px; } .customrow input { flex: 1; min-width: 0; min-height: 44px; }

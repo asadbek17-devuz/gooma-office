@@ -65,6 +65,22 @@ describe('dry-run pipeline', () => {
     await engine.send({ type: 'project.open', projectId: pid });
     await engine.send({ type: 'user.prompt', projectId: pid, text: "online do'kon qil" });
     await engine.idle();
+    // frontend qarorni kutadi, backend esa darhol ishlaydi
+    const early = await engine.db.listTasks(pid);
+    expect(early.find((x) => x.role === 'backend')!.status).not.toBe('queued');
+    expect(early.find((x) => x.role === 'frontend')!.status).toBe('queued');
+    const opts = events.filter((e): e is Extract<OfficeEvent, { type: 'pm.options' }> => e.type === 'pm.options');
+    expect(opts.length).toBe(2);
+    const pay = opts[0].choice;
+    expect(pay.question).toContain("To‘lov tizimi");
+    expect(pay.options.filter((o) => o.recommended).length).toBe(1);
+    expect(readFileSync(join(dir, 'docs', 'LOYIHA.md'), 'utf8')).toContain('[KUTILMOQDA] ' + pay.question);
+    await engine.send({ type: 'pm.choose', projectId: pid, choiceId: pay.id, optionId: pay.options[1].id });
+    await engine.send({ type: 'pm.choose', projectId: pid, choiceId: opts[1].choice.id, custom: 'Qora rejim' });
+    await engine.idle();
+    const memo = readFileSync(join(dir, 'docs', 'LOYIHA.md'), 'utf8');
+    expect(memo).toContain(`${pay.question} -> Payme`); expect(memo).not.toContain('[KUTILMOQDA]');
+    expect(events.some((e) => e.type === 'feed' && e.text === 'Siz tanladingiz: Payme')).toBe(true);
     expect(events.filter((e) => e.type === 'error')).toEqual([]);
     const tasks = await engine.db.listTasks(pid);
     const roles = tasks.map((t) => t.role);
@@ -72,6 +88,7 @@ describe('dry-run pipeline', () => {
     expect(roles).toContain('tester'); expect(roles).toContain('security');
     expect(tasks.every((t) => t.status === 'done')).toBe(true);
     const fe = tasks.find((t) => t.role === 'frontend')!;
+    expect(fe.prompt).toContain('Payme'); expect(fe.prompt).toContain('Qora rejim');
     expect(fe.dependsOn.length).toBe(1);
     expect(events.some((e) => e.type === 'memory.read' && e.pct === 100)).toBe(true);
     expect(events.some((e) => e.type === 'agent.move' && e.to === 'library')).toBe(true);
@@ -83,4 +100,29 @@ describe('dry-run pipeline', () => {
     const agents = await engine.db.listAgents(pid);
     expect(agents.find((a) => a.id === 'backend-1')?.sessionId).toMatch(/^fake-/);
   }, 30000);
+});
+
+describe('PM qarorlari: avtomatik tavsiya', () => {
+  it('javob bermasa, tavsiya etilgan variant qo\'llanadi', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gooma-auto-'));
+    const evs: OfficeEvent[] = [];
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, choiceTimeoutMs: 150, onEvent: (e) => evs.push(e) });
+    const p = await eng.db.createProject({ name: 'auto', path: dir, team: { ...defaultTeam(), mobile: 0, designer: 0 } });
+    try {
+      await eng.send({ type: 'project.open', projectId: p.id });
+      await eng.send({ type: 'user.prompt', projectId: p.id, text: "do'kon" });
+      await new Promise((r) => setTimeout(r, 400));
+      await eng.idle();
+      const tasks = await eng.db.listTasks(p.id);
+      expect(tasks.every((x) => x.status === 'done')).toBe(true);
+      expect(tasks.find((x) => x.role === 'frontend')!.prompt).toContain('Click');
+      expect(evs.some((e) => e.type === 'feed' && e.text.includes("tavsiyamni qo'lladim: Click"))).toBe(true);
+      expect(readFileSync(join(dir, 'docs', 'LOYIHA.md'), 'utf8')).toContain('-> Click (PM tavsiyasi, avtomatik)');
+    } finally { await eng.db.deleteProject(p.id); await eng.shutdown(); }
+  }, 30000);
+  it('normalizeChoices: bitta tavsiya, yaroqsizlar tashlanadi', async () => {
+    const { normalizeChoices } = await import('./pm.js');
+    const c = normalizeChoices({ choices: [{ question: 'q', options: [{ title: 'a', recommended: true }, { title: 'b', recommended: true }], advice: 'x', affects: [0, 9] }, { question: 'z', options: [{ title: 'a' }] }] }, 2);
+    expect(c.length).toBe(1); expect(c[0].options.filter((o) => o.recommended).length).toBe(1); expect(c[0].affects).toEqual([0]);
+  });
 });
