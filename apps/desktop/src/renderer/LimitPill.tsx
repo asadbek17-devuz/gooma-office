@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Gauge } from 'lucide-react';
+import { Gauge, RefreshCw } from 'lucide-react';
+import { bridge } from './bridge';
 import type { ClaudeLimits, LimitWindow } from '@gooma/shared';
 
 const MON = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
@@ -10,34 +11,64 @@ export const left = (w?: LimitWindow) => (w ? Math.max(0, Math.round((1 - w.util
 export const tone = (p: number) => (p > 40 ? '#4FD18B' : p >= 15 ? '#FFC861' : '#FF5A5A');
 const STATUS: Record<string, string> = { allowed: 'Holat: ruxsat etilgan', allowed_warning: 'Holat: limit tugab bormoqda', rejected: 'Holat: limit tugadi' };
 
+const STALE_MS = 10 * 60_000;
+const clock = (ms: number) => hhmm(Math.floor(ms / 1000));
+
+function Row({ label, w, reset }: { label: string; w: LimitWindow; reset: string }) {
+  const p = left(w) ?? 0;
+  return (
+    <div style={{ display: 'grid', gap: 4 }}>
+      <div>{label}: <b style={{ color: tone(p) }}>{p}% qoldi</b></div>
+      <i className="limbar" style={{ width: '100%' }}><i style={{ width: p + '%', background: tone(p) }} /></i>
+      <div className="tiny muted">{reset}</div>
+    </div>
+  );
+}
+
 export function LimitPill({ limits }: { limits: ClaudeLimits | null }) {
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [connected, setConnected] = useState<boolean | null>(null);
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, [open]);
+  useEffect(() => {
+    if (limits) return;
+    let live = true;
+    bridge.auth.status().then((s) => live && setConnected(s.loggedIn)).catch(() => {});
+    return () => { live = false; };
+  }, [limits]);
+  const refresh = async () => {
+    if (busy || !bridge.limits) return;
+    setBusy(true);
+    try { await bridge.limits.refresh(); } catch { /* ignore */ } finally { setBusy(false); }
+  };
   const p5 = left(limits?.fiveHour);
   const p7 = left(limits?.sevenDay);
   const main = p5 ?? p7;
+  const stale = limits != null && Date.now() - limits.updatedAt > STALE_MS;
+  const empty = connected === false ? 'Claude ulanmagan' : 'Yuklanmoqda…';
   return (
     <div className="limwrap">
       <button className="ppill limpill" aria-expanded={open} onClick={() => setOpen((v) => !v)}
-        title={main == null ? 'Birinchi agent ishlagandan keyin ko‘rinadi' : 'Claude limiti'}>
+        title={main == null ? empty : stale ? `Claude limiti (oxirgi: ${clock(limits!.updatedAt)})` : 'Claude limiti'}>
         <Gauge size={16} />
-        <span>{main == null ? 'Limit: —' : `Limit: ${main}% qoldi`}</span>
+        <span>{main == null ? (connected === false ? 'Limit: ulanmagan' : 'Limit: …') : <>Limit: <b style={{ color: tone(main) }}>{main}%</b> qoldi{stale ? <span className="tiny muted"> · oxirgi: {clock(limits!.updatedAt)}</span> : null}</>}</span>
         {main != null && <i className="limbar"><i style={{ width: main + '%', background: tone(main) }} /></i>}
       </button>
       {open && <>
         <div className="limscrim" onClick={() => setOpen(false)} />
         <div className="limpop" role="dialog" aria-label="Limit">
           {limits && (limits.fiveHour || limits.sevenDay) ? <>
-            {limits.fiveHour && <div>5 soatlik: <b>{p5}% qoldi</b> · {hhmm(limits.fiveHour.resetsAt)} da yangilanadi</div>}
-            {limits.sevenDay && <div>Haftalik: <b>{p7}% qoldi</b> · {dayTime(limits.sevenDay.resetsAt)}</div>}
-            <div className="tiny muted">{STATUS[limits.status] ?? 'Holat: ' + limits.status}</div>
-          </> : <div className="tiny muted">Birinchi agent ishlagandan keyin ko‘rinadi</div>}
-          <div className="tiny muted">Har bir agent javobidan keyin yangilanadi</div>
+            {limits.fiveHour && <Row label="5 soatlik" w={limits.fiveHour} reset={`${hhmm(limits.fiveHour.resetsAt)} da yangilanadi`} />}
+            {limits.sevenDay && <Row label="Haftalik" w={limits.sevenDay} reset={`${dayTime(limits.sevenDay.resetsAt)} da yangilanadi`} />}
+            <div className="tiny muted">{STATUS[limits.status] ?? 'Holat: ' + limits.status}{stale ? ` · oxirgi: ${clock(limits.updatedAt)}` : ''}</div>
+          </> : <div className="tiny muted">{busy ? 'Yuklanmoqda…' : empty}</div>}
+          {bridge.limits && <button className="btn" onClick={refresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin' : undefined} />{busy ? 'Yuklanmoqda…' : 'Yangilash'}</button>}
+          <div className="tiny muted">Yangilash juda kam limit sarflaydi (Haiku, 1 so‘rov)</div>
         </div>
       </>}
     </div>

@@ -10,7 +10,7 @@ export interface RunSpec {
   permission: PermissionMode;
   sessionId?: string;
   role: RoleId;
-  purpose: 'plan' | 'task' | 'memory' | 'report' | 'architecture' | 'chat';
+  purpose: 'plan' | 'task' | 'memory' | 'report' | 'architecture' | 'chat' | 'limits';
   meta?: { team?: TeamConfig; title?: string; request?: string };
 }
 export interface Usage { input: number; output: number; cacheRead: number }
@@ -45,9 +45,12 @@ export function buildArgs(spec: RunSpec): string[] {
   // MVP: 'full' ham xavfli amallarni bloklaydi; engine rad etilgan amallar uchun ApprovalRequest yuboradi (qayta ishga tushirmaydi).
   args.push('--permission-mode', spec.permission === 'observe' ? 'plan' : 'acceptEdits');
   if (spec.permission !== 'observe') args.push('--allowedTools', SAFE_BASH.map((p) => `Bash(${p}:*)`).join(','));
-  if (spec.permission !== 'observe') args.push('--disallowedTools', DANGEROUS_BASH.map((p) => `Bash(${p}:*)`).join(','));
+  if (spec.permission !== 'observe' && spec.purpose !== 'limits') args.push('--disallowedTools', DANGEROUS_BASH.map((p) => `Bash(${p}:*)`).join(','));
+  if (spec.purpose === 'limits') args.push('--disallowedTools', LIMIT_PROBE_DENY.join(','), '--max-turns', '1');
   return args;
 }
+/** Limit tekshiruvi uchun barcha asboblar taqiqlanadi (eng arzon so'rov). */
+const LIMIT_PROBE_DENY = ['Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task', 'NotebookEdit', 'TodoWrite'];
 
 export function parseLine(line: string): RunEvent[] {
   let j: any;

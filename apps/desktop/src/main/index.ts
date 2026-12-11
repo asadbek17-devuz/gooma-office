@@ -29,7 +29,20 @@ const getAuth = async () => (auth ??= await createAuth(dbUrl()));
 function emit(channel: string, payload: unknown) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
-const onEvent = (e: ScopedEvent) => { emit('gooma:event', e); remote?.broadcast(e); };
+const limitsFile = (id: string) => path.join(userDir(id), 'limits.json');
+const onEvent = (e: ScopedEvent) => {
+  if (e.type === 'limits' && user) { try { fs.mkdirSync(userDir(user.id), { recursive: true, mode: 0o700 }); fs.writeFileSync(limitsFile(user.id), JSON.stringify(e.limits), { mode: 0o600 }); } catch { /* ignore */ } }
+  emit('gooma:event', e); remote?.broadcast(e);
+};
+/** Saqlangan limitlarni darhol ko'rsatadi; eskirgan bo'lsa (30 daq) va Claude ulangan bo'lsa bir marta yangilaydi. */
+async function startLimits(e: Engine, id: string) {
+  let stored: { updatedAt?: number } | undefined;
+  try { stored = JSON.parse(fs.readFileSync(limitsFile(id), 'utf8')); } catch { /* yo'q */ }
+  if (stored && typeof stored.updatedAt === 'number') e.restoreLimits(stored as Parameters<Engine['restoreLimits']>[0]);
+  if (stored?.updatedAt && Date.now() - stored.updatedAt < 30 * 60_000) return;
+  try { if (!(await e.authStatus()).loggedIn) return; } catch { return; }
+  if (engine === e) void e.refreshLimits().catch(() => {});
+}
 
 // ───── Telefondan boshqarish ─────
 let remote: RemoteServer | null = null;
@@ -79,10 +92,11 @@ async function getEngine(): Promise<Engine> {
     process.env.CLAUDE_CONFIG_DIR = claudeDir; // spawn qilingan claude jarayonlari meros oladi
     const opts = {
       onEvent, onApproval, dryRun: process.env.GOOMA_DRY_RUN === '1', databaseUrl: dbUrl(),
-      ownerId: u.id, cipher, env: { CLAUDE_CONFIG_DIR: claudeDir },
+      ownerId: u.id, cipher, claudeEnv: { CLAUDE_CONFIG_DIR: claudeDir }, env: { CLAUDE_CONFIG_DIR: claudeDir },
     };
     const e = await createEngine(opts as unknown as Parameters<typeof createEngine>[0]);
     engine = e;
+    void startLimits(e, u.id);
     return e;
   })().finally(() => { engineStarting = null; });
   return engineStarting;
@@ -187,6 +201,7 @@ function registerIpc() {
   h('gooma:github.clone', async (url: string, dest: string, name?: string) => (await getEngine()).github.clone(String(url), String(dest), name ? String(name) : undefined));
   h('gooma:github.identity', async () => (await getEngine()).github.identity());
   // ───── /GitHub ─────
+  h('gooma:limits.refresh', async () => { await (await getEngine()).refreshLimits(); });
   h('gooma:auth.status', async () => (await getEngine()).authStatus());
   h('gooma:auth.login', async () => (await getEngine()).login());
 }

@@ -102,6 +102,7 @@ function createMock(): GoomaBridge {
     });
   };
   return {
+    limits: { refresh: async () => { await new Promise((r) => setTimeout(r, 800)); emitLimits(); } },
     async send(cmd) {
       const setSt = (id: string | null, status: Project['status']) => projects.forEach((p) => { if (!id || p.id === id) p.status = status; });
       if (cmd.type === 'project.create') {

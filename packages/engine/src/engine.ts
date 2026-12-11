@@ -1,5 +1,6 @@
 import { createDb, type Db, type FieldCipher } from '@gooma/db';
 import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits, type TeamMember } from '@gooma/shared';
+import { tmpdir } from 'node:os';
 import { authStatus, login } from './auth.js';
 import { createClaudeRunner, type RunSpec, type Runner } from './claude-runner.js';
 import { runAgentChat } from './chat.js';
@@ -32,6 +33,10 @@ export interface Engine {
   liveStatus(): Promise<ProjectLiveStatus[]>;
   /** Claude akkaunt limitlarining oxirgi holati (akkaunt bo'yicha, loyihaga bog'liq emas). */
   limits(): ClaudeLimits | undefined;
+  /** Saqlangan (oldingi) limitlarni tiklaydi va e'lon qiladi. */
+  restoreLimits(l: ClaudeLimits): void;
+  /** Haiku bilan 1 ta arzon so'rov yuborib, limitlarni yangilaydi (bir vaqtda bitta, kamida 2 daqiqa oraliq bilan). */
+  refreshLimits(): Promise<ClaudeLimits | undefined>;
   shutdown(): Promise<void>;
   /** GitHub jamoa ishi: havolani tekshirish, klonlab loyiha yaratish, mahalliy identifikator. */
   github: {
@@ -65,6 +70,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
   const emit = emitScoped();
 
   // ── Claude akkaunt limitlari (akkaunt bo'yicha global) ──
+  let refreshing: Promise<ClaudeLimits | undefined> | undefined; let lastRefresh = 0;
   let latestLimits: ClaudeLimits | undefined; let lastLimitEmit = 0; let limitTimer: NodeJS.Timeout | undefined;
   const limitPaused = new Set<ProjectCtx>(); const warnedFor = new Set<string>(); let rejectedFor = '';
   function resumeLimited(): void {
@@ -374,6 +380,27 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
       await Promise.all(all().map((c) => c.progress.flush()));
     },
     limits: () => latestLimits,
+    restoreLimits(l) { if (latestLimits && latestLimits.updatedAt >= l.updatedAt) return; latestLimits = l; emit({ type: 'limits', limits: l }); },
+    refreshLimits() {
+      if (refreshing) return refreshing;
+      if (Date.now() - lastRefresh < 120_000) return Promise.resolve(latestLimits);
+      lastRefresh = Date.now();
+      const p = (async () => {
+        if (opts.dryRun) {
+          const now = Date.now(); const u = 0.3 + (now % 1000) / 5000;
+          onLimits({ status: 'allowed', updatedAt: now, fiveHour: { utilization: u, resetsAt: Math.floor(now / 1000) + 3 * 3600, status: 'allowed' }, sevenDay: { utilization: u * 0.8, resetsAt: Math.floor(now / 1000) + 3 * 86400, status: 'allowed' } });
+        } else {
+          const ac = new AbortController(); inflight.add(ac); const timer = setTimeout(() => ac.abort(), 60_000);
+          try {
+            const spec: RunSpec = { prompt: 'ok', cwd: tmpdir(), model: 'haiku', systemPrompt: 'Faqat "ok" deb javob ber.', permission: 'observe', role: 'pm', purpose: 'limits' };
+            for await (const ev of runner0.run(spec, ac.signal)) { if (ev.kind === 'limits') { onLimits(ev.limits); break; } }
+          } catch { /* tarmoq/CLI xatosi: eski qiymat qoladi */ } finally { clearTimeout(timer); ac.abort(); inflight.delete(ac); }
+        }
+        if (latestLimits) emit({ type: 'limits', limits: latestLimits });
+        return latestLimits;
+      })().finally(() => { refreshing = undefined; });
+      refreshing = p; return p;
+    },
     async liveStatus(): Promise<ProjectLiveStatus[]> {
       const out: ProjectLiveStatus[] = [];
       for (const p of await db.listProjects()) {

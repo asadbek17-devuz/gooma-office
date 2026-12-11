@@ -242,6 +242,7 @@ export interface ApprovalRequest {
 // Electron preload orqali renderer'ga beriladigan API
 export interface GoomaBridge {
   github?: GithubBridge; // GitHub jamoa ishi
+  limits?: { refresh(): Promise<void> }; // Claude limitlarini hozir yangilash (Haiku, 1 so'rov)
   admin?: AdminBridge; // Boshqaruv paneli (faqat adminlar)
   users?: UserAuthBridge; // gooma foydalanuvchilari (login/parol, shifrlash)
   send(cmd: EngineCommand): Promise<void>;

@@ -12,6 +12,7 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
   onEvent: (cb) => sub<ScopedEvent>('gooma:event', cb),
   onApproval: (cb) => sub<ApprovalRequest>('gooma:approval', cb),
   listProjects: () => ipcRenderer.invoke('gooma:listProjects'),
+  limits: { refresh: () => ipcRenderer.invoke('gooma:limits.refresh') },
   liveStatus: () => ipcRenderer.invoke('gooma:liveStatus'),
   auth: {
     status: () => ipcRenderer.invoke('gooma:auth.status'),

@@ -13,6 +13,21 @@ import { mapRunEvent } from './events.js';
 
 const URL = process.env.GOOMA_TEST_DATABASE_URL ?? 'postgres://localhost:5432/gooma_test';
 
+describe('refreshLimits', () => {
+  it('dryRun: limits emit, dedupe va 2 daqiqalik oraliq', async () => {
+    const evs: ScopedEvent[] = [];
+    const eng = await createEngineInternal({ databaseUrl: URL, dryRun: true, onEvent: (e) => evs.push(e) });
+    try {
+      const [a, b] = await Promise.all([eng.refreshLimits(), eng.refreshLimits()]);
+      expect(a?.fiveHour).toBeDefined(); expect(b).toBe(a);
+      expect(evs.some((e) => e.type === 'limits')).toBe(true);
+      const n = evs.length; const c = await eng.refreshLimits();
+      expect(c).toBe(a); expect(evs.length).toBe(n);
+      expect(buildArgs({ prompt: 'ok', cwd: '/', model: 'haiku', systemPrompt: '', permission: 'observe', role: 'pm', purpose: 'limits' })).toContain('--max-turns');
+    } finally { await eng.shutdown(); }
+  });
+});
+
 describe('limitlar, ETA, reja hajmi', () => {
   it('parseLine: rate_limit_event', () => {
     const line = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796983200,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.55,"resetsAt":1796983200,"status":"allowed"},"seven_day":{"utilization":0.44,"resetsAt":1797422400,"status":"allowed"}}}}';
