@@ -5,11 +5,16 @@ const DOWNLOADS = {
   linuxAppImage: 'downloads/gooma-0.1.0-x86_64.AppImage',
   linuxTar: 'downloads/gooma-0.1.0-x64.tar.gz',
   linuxDeb: 'downloads/gooma-0.1.0-amd64.deb',
+  linuxRpm: 'downloads/gooma-0.1.0-x86_64.rpm',
   windowsExe: 'downloads/gooma-setup-0.1.0.exe',
   windowsZip: 'downloads/gooma-0.1.0-win-x64.zip',
   android: 'downloads/gooma-0.1.0-android.apk',
   // Qaysi fayllar tayyor ekanini belgilang (false = "Tez orada")
-  available: { linuxAppImage: true, linuxTar: true, linuxDeb: true, windowsExe: true, windowsZip: true, android: true },
+  available: { linuxAppImage: true, linuxTar: true, linuxDeb: true, linuxRpm: false, windowsExe: true, windowsZip: true, android: true },
+  // Ixtiyoriy SHA-256 (kalit = yuqoridagi nom). Bo‘sh bo‘lsa ko‘rsatilmaydi.
+  sha256: { /* linuxDeb: '...' */ },
+  // Hajmlar (MB)
+  sizes: { linuxAppImage: 118, linuxTar: 112, linuxDeb: 93, linuxRpm: null, windowsExe: 106, windowsZip: 137, android: 26 },
 };
 
 (() => {
@@ -22,27 +27,197 @@ const DOWNLOADS = {
   $('#hero-meta').textContent = 'Bepul · lokal ishlaydi';
   $('#dl-sub').textContent = `gooma v${D.version} — o‘zingizga mosini tanlang.`;
 
-  // Havolalar
-  const map = { 'dl-appimage': 'linuxAppImage', 'dl-tar': 'linuxTar', 'dl-deb': 'linuxDeb', 'dl-zip': 'windowsZip', 'dl-exe': 'windowsExe', 'dl-apk': 'android' };
-  for (const [id, key] of Object.entries(map)) {
-    const a = document.getElementById(id), card = a.closest('.dl');
-    if (a.classList.contains('btn') === false && D.available[key]) { a.href = D[key]; a.setAttribute('download', ''); continue; }
-    if (D.available[key]) { a.href = D[key]; a.setAttribute('download', ''); card.classList.remove('soon'); const b = $('.badge.soon-b', card); if (b) b.remove(); }
-    else { a.removeAttribute('href'); a.removeAttribute('download'); a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; }
-  }
-  const hl = $('#hero-linux'), hw = $('#hero-win');
-  if (D.available.linuxAppImage) { hl.href = D.linuxAppImage; hl.setAttribute('download', ''); }
-  if (D.available.windowsExe) { hw.href = D.windowsExe; hw.setAttribute('download', ''); } else if (D.available.windowsZip) { hw.href = D.windowsZip; hw.setAttribute('download', ''); }
+  // ===== Yuklab olish: OS tablari =====
+  const fname = k => D[k].split('/').pop();
+  const dlOk = k => D.available[k] && D[k];
+  const rpmOk = !!dlOk('linuxRpm');
+  const NPM = 'npm i -g @anthropic-ai/claude-code';
+  const claudeReq = [
+    { t: 'Node.js (LTS) o‘rnating — faqat claude CLI uchun kerak. Keyin CLI ni o‘rnating:', code: NPM },
+    { t: 'Terminalda kirish:', code: 'claude' },
+  ];
+  const fileOf = (key, label, note) => ({ key, label, note });
+  const linuxRun = k => ({ t: 'Ishga tushiring:', code: `chmod +x ${fname(k)} && ./${fname(k)}` });
+  const PANELS = {
+    fedora: {
+      tab: 'Fedora', title: 'Fedora', sub: 'Fedora va RPM asosidagi tizimlar (x86_64)',
+      blocks: [{
+        files: rpmOk ? [fileOf('linuxRpm', '.rpm yuklab olish'), fileOf('linuxAppImage', 'AppImage')] : [fileOf('linuxAppImage', 'AppImage yuklab olish', '.rpm tez orada')],
+        steps: rpmOk
+          ? [{ t: 'Paketni yuklab oling va papkasida terminal oching.' }, { t: 'O‘rnating:', code: `sudo dnf install ./${fname('linuxRpm')}` }, { t: 'Ilovalar menyusidan gooma ni oching.' }]
+          : [{ t: 'AppImage faylini yuklab oling va papkasida terminal oching.' }, linuxRun('linuxAppImage'), { t: 'Keyingi safar shu fayl ustiga ikki marta bosish kifoya.' }],
+      }],
+      reqs: [
+        { t: 'PostgreSQL 14+ o‘rnating va ishga tushiring:', code: 'sudo dnf install postgresql-server && sudo postgresql-setup --initdb && sudo systemctl enable --now postgresql' },
+        ...claudeReq,
+      ],
+    },
+    ubuntu: {
+      tab: 'Ubuntu / Debian', title: 'Ubuntu / Debian', sub: 'Ubuntu, Debian, Linux Mint va hosilalari (amd64)',
+      blocks: [{
+        files: [fileOf('linuxDeb', '.deb yuklab olish'), fileOf('linuxAppImage', 'AppImage')],
+        steps: [{ t: '.deb faylini yuklab oling va papkasida terminal oching.' }, { t: 'O‘rnating:', code: `sudo apt install ./${fname('linuxDeb')}` }, { t: 'Ilovalar menyusidan gooma ni oching.' }],
+      }],
+      reqs: [{ t: 'PostgreSQL 14+ o‘rnating:', code: 'sudo apt install postgresql' }, ...claudeReq],
+    },
+    linux: {
+      tab: 'Boshqa Linux', title: 'Boshqa Linux', sub: 'Arch, openSUSE va boshqa distributivlar (x86_64)',
+      blocks: [{
+        files: [fileOf('linuxAppImage', 'AppImage yuklab olish'), fileOf('linuxTar', '.tar.gz arxiv')],
+        steps: [{ t: 'AppImage ni yuklab oling va ishga tushiring:', code: `chmod +x ${fname('linuxAppImage')} && ./${fname('linuxAppImage')}` },
+          { t: 'Yoki arxivni oching va ichidagi gooma faylini ishga tushiring:', code: `tar -xzf ${fname('linuxTar')}` }],
+      }],
+      reqs: [{ t: 'PostgreSQL 14+ ni distributivingiz paket menejeri orqali o‘rnating va xizmatni yoqing (masalan, Arch: pacman -S postgresql).' }, ...claudeReq],
+    },
+    windows: {
+      tab: 'Windows', title: 'Windows', sub: 'Windows 10 va yangiroq, 64-bit',
+      blocks: [{
+        files: [fileOf('windowsExe', 'O‘rnatuvchini yuklab olish (.exe)'), fileOf('windowsZip', 'Portativ .zip', 'o‘rnatmasdan ishlaydi')],
+        steps: [{ t: 'gooma-setup-0.1.0.exe ni ishga tushiring.' }, { t: 'Agar “Windows protected your PC” chiqsa: “More info” → “Run anyway” ni bosing.' }, { t: 'Next → Install ni bosing, so‘ng gooma ni oching.' }],
+      }],
+      reqs: [
+        { t: 'PostgreSQL 14+ o‘rnatuvchisi:', link: ['postgresql.org/download/windows', 'https://www.postgresql.org/download/windows/'] },
+        { t: 'Node.js LTS (claude CLI uchun):', link: ['nodejs.org', 'https://nodejs.org'] },
+        { t: 'PowerShell da claude CLI ni o‘rnating:', code: NPM },
+        { t: 'PowerShell da kiring:', code: 'claude' },
+      ],
+    },
+    phone: {
+      tab: 'Telefon', title: 'Telefon', sub: 'Android va iPhone — kompyuterdagi gooma bilan juftlanadi',
+      blocks: [
+        { h: 'Android', files: [fileOf('android', 'APK yuklab olish')], steps: [
+          { t: 'APK ni telefonga yuklab oling va oching; so‘ralsa “Noma’lum manbalardan o‘rnatish” ga ruxsat bering.' },
+          { t: 'Kompyuterda gooma ni oching: Sozlamalar → Telefon.' },
+          { t: 'Telefon ilovasida QR kodni skanerlang. Ikkala qurilma bir xil Wi-Fi tarmog‘ida bo‘lsin.' }] },
+        { h: 'iPhone', steps: [
+          { t: 'Kompyuterda Sozlamalar → Telefon bo‘limidagi juftlash havolasini Safari da oching.' },
+          { t: 'Ulashish tugmasi → “Bosh ekranga qo‘shish” ni bosing.' }] },
+      ],
+      reqs: [{ t: 'Telefon uchun alohida server kerak emas; kompyuterda gooma ishlab turishi kerak.' }],
+    },
+  };
+  const ORDER = ['fedora', 'ubuntu', 'linux', 'windows', 'phone'];
+
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const icon = id => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; };
+
+  const copyText = async text => {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* fallback */ }
+    const ta = el('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(ta); ta.select(); let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove(); return ok;
+  };
+  const codeLine = text => {
+    const w = el('div', 'cline'), pre = el('pre'), c = el('code', null, text); pre.appendChild(c);
+    const b = el('button', 'cbtn', 'Nusxalash'); b.type = 'button'; b.setAttribute('aria-label', 'Buyruqni nusxalash');
+    let t;
+    b.addEventListener('click', async () => {
+      const ok = await copyText(text); b.textContent = ok ? 'Nusxalandi' : 'Nusxalab bo‘lmadi'; b.classList.toggle('ok', ok);
+      clearTimeout(t); t = setTimeout(() => { b.textContent = 'Nusxalash'; b.classList.remove('ok'); }, 1800);
+    });
+    w.append(pre, b); return w;
+  };
+  const stepList = steps => {
+    const ol = el('ol', 'steps');
+    steps.forEach(s => { const li = el('li'); li.appendChild(el('span', null, s.t)); if (s.code) li.appendChild(codeLine(s.code)); if (s.link) { li.append(' '); const a = el('a', null, s.link[0]); a.href = s.link[1]; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } ol.appendChild(li); });
+    return ol;
+  };
+  const fileBlock = (files) => {
+    const pbox = el('div', 'files');
+    files.forEach((f, i) => {
+      const ok = dlOk(f.key), size = D.sizes && D.sizes[f.key];
+      const a = el('a', i === 0 ? 'btn primary lg' : 'btn ghost');
+      if (ok) { a.href = D[f.key]; a.setAttribute('download', ''); } else { a.setAttribute('aria-disabled', 'true'); a.tabIndex = -1; a.classList.add('off'); }
+      a.append(icon('i-down'), document.createTextNode(f.label + (size ? ` · ${size} MB` : '')));
+      const row = el('div', 'frow'); row.appendChild(a);
+      if (f.note) row.appendChild(el('span', 'fnote', f.note));
+      const sha = D.sha256 && D.sha256[f.key];
+      if (sha) { const s = el('div', 'sha'); s.appendChild(el('span', null, 'SHA-256: ')); s.appendChild(el('code', null, sha)); const b = el('button', 'cbtn', 'Nusxalash'); b.type = 'button'; b.addEventListener('click', async () => { const r = await copyText(sha); b.textContent = r ? 'Nusxalandi' : 'Nusxalab bo‘lmadi'; setTimeout(() => (b.textContent = 'Nusxalash'), 1800); }); s.appendChild(b); row.appendChild(s); }
+      pbox.appendChild(row);
+    });
+    return pbox;
+  };
+
+  const tabsEl = $('#ostabs'), ind = $('#ostab-ind'), pbox = $('#ospanel-box');
+  const tabBtns = {};
+  ORDER.forEach(k => {
+    const b = el('button', 'ostab', PANELS[k].tab); b.type = 'button'; b.id = 'tab-' + k; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'panel-' + k); b.setAttribute('aria-selected', 'false'); b.tabIndex = -1;
+    tabsEl.appendChild(b); tabBtns[k] = b;
+  });
+  const panels = {};
+  ORDER.forEach(k => {
+    const P = PANELS[k], p = el('div', 'ospanel'); p.id = 'panel-' + k; p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tab-' + k); p.hidden = true;
+    const card = el('div', 'card dl-card');
+    card.append(el('h3', null, P.title), el('p', 'sub', P.sub));
+    P.blocks.forEach(bl => {
+      const sec = el('div', 'dl-block');
+      if (bl.h) sec.appendChild(el('h4', null, bl.h));
+      if (bl.files) sec.appendChild(fileBlock(bl.files));
+      sec.appendChild(stepList(bl.steps)); card.appendChild(sec);
+    });
+    const rq = el('div', 'dl-block dl-req'); rq.appendChild(el('h4', null, k === 'phone' ? 'Eslatma' : 'Talablar (bir martalik)')); rq.appendChild(stepList(P.reqs)); card.appendChild(rq);
+    p.appendChild(card); pbox.appendChild(p); panels[k] = p;
+  });
+
+  let curOs = null;
+  const moveInd = (animate = true) => {
+    const b = tabBtns[curOs]; if (!b) return;
+    if (!animate) ind.style.transition = 'none';
+    ind.style.width = b.offsetWidth + 'px'; ind.style.transform = `translateX(${b.offsetLeft}px)`;
+    if (!animate) { ind.offsetWidth; ind.style.transition = ''; }
+  };
+  const selectTab = (k, focus, scroll = true) => {
+    if (!PANELS[k]) return;
+    curOs = k;
+    ORDER.forEach(x => { const on = x === k; tabBtns[x].setAttribute('aria-selected', on); tabBtns[x].tabIndex = on ? 0 : -1; panels[x].hidden = !on; });
+    if (focus) tabBtns[k].focus();
+    moveInd(!!ind.style.width);
+    if (scroll) { const w = tabsEl.parentNode, b = tabBtns[k]; w.scrollTo({ left: b.offsetLeft - (w.clientWidth - b.offsetWidth) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' }); }
+  };
+  function reducedMotion() { return matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  ORDER.forEach(k => tabBtns[k].addEventListener('click', () => selectTab(k)));
+  tabsEl.addEventListener('keydown', e => {
+    const i = ORDER.indexOf(curOs); let n = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') n = (i + 1) % ORDER.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') n = (i - 1 + ORDER.length) % ORDER.length;
+    else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = ORDER.length - 1;
+    if (n >= 0) { e.preventDefault(); selectTab(ORDER[n], true); }
+  });
+  addEventListener('resize', () => moveInd(false));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveInd(false));
 
   // OS aniqlash
-  const ua = (navigator.userAgentData?.platform || navigator.platform || '') + ' ' + navigator.userAgent;
-  const os = /win/i.test(ua) ? 'windows' : /linux|x11/i.test(ua) && !/android/i.test(ua) ? 'linux' : 'other';
-  if (os === 'windows') {
-    hw.className = 'btn primary lg is-os'; hl.className = 'btn ghost lg';
-    hw.textContent = ''; hw.insertAdjacentHTML('beforeend', hl.querySelector('svg').outerHTML + 'Windows uchun yuklab olish');
-    hl.lastChild.textContent = 'Linux';
-    hw.parentNode.insertBefore(hw, hl);
-  } else if (os === 'linux') hl.classList.add('is-os');
+  const ua = navigator.userAgent || '';
+  const plat = (navigator.userAgentData?.platform || navigator.platform || '');
+  let os = null;
+  if (/Android/i.test(ua) || /iPhone|iPad|iPod/i.test(ua)) os = 'phone';
+  else if (/Windows/i.test(ua + ' ' + plat)) os = 'windows';
+  else if (/Fedora/i.test(ua)) os = 'fedora';
+  else if (/Ubuntu|Debian|Mint/i.test(ua)) os = 'ubuntu';
+  else if (/Linux|X11/i.test(ua + ' ' + plat)) os = 'linux';
+  const isAndroid = /Android/i.test(ua);
+
+  selectTab(os || 'ubuntu', false, false);
+  moveInd(false);
+
+  // Hero tugmalari
+  const heroDl = $('#hero-dl'), heroOther = $('#hero-other');
+  const heroMap = {
+    fedora: ['Fedora uchun yuklab olish', rpmOk ? 'linuxRpm' : 'linuxAppImage'],
+    ubuntu: ['Ubuntu uchun yuklab olish', 'linuxDeb'],
+    linux: ['Linux uchun yuklab olish', 'linuxAppImage'],
+    windows: ['Windows uchun yuklab olish', 'windowsExe'],
+    phone: [isAndroid ? 'Android uchun yuklab olish' : 'iPhone uchun ko‘rsatma', isAndroid ? 'android' : null],
+  };
+  if (os && heroMap[os]) {
+    const [label, key] = heroMap[os];
+    $('span', heroDl).textContent = label; heroDl.classList.add('is-os');
+    if (key && dlOk(key)) { heroDl.href = D[key]; heroDl.setAttribute('download', ''); }
+    else heroDl.addEventListener('click', () => selectTab(os, false, true));
+  }
+  heroDl.addEventListener('click', () => { if (!heroDl.hasAttribute('download')) selectTab(os || curOs); });
+  heroOther.addEventListener('click', () => { if (os) selectTab(os, false, true); });
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
