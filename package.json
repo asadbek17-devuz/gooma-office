@@ -1,0 +1,16 @@
+{
+  "name": "gooma",
+  "private": true,
+  "version": "0.1.0",
+  "description": "gooma — Claude agentlari ishlaydigan virtual ofis (Linux + Windows)",
+  "scripts": {
+    "dev": "pnpm --filter @gooma/desktop dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "packageManager": "pnpm@10.34.9",
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
