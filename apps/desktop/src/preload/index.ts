@@ -7,13 +7,14 @@ function sub<T>(channel: string, cb: (v: T) => void): () => void {
   return () => ipcRenderer.removeListener(channel, h);
 }
 
-const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<ProjectLiveStatus[]> } = {
+const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<ProjectLiveStatus[]>; dbInfo?: () => Promise<{ embedded: boolean; label: string }> } = {
   send: (cmd) => ipcRenderer.invoke('gooma:send', cmd),
   onEvent: (cb) => sub<ScopedEvent>('gooma:event', cb),
   onApproval: (cb) => sub<ApprovalRequest>('gooma:approval', cb),
   listProjects: () => ipcRenderer.invoke('gooma:listProjects'),
   limits: { refresh: () => ipcRenderer.invoke('gooma:limits.refresh') },
   liveStatus: () => ipcRenderer.invoke('gooma:liveStatus'),
+  dbInfo: () => ipcRenderer.invoke('gooma:app.dbInfo'),
   auth: {
     status: () => ipcRenderer.invoke('gooma:auth.status'),
     login: () => ipcRenderer.invoke('gooma:auth.login'),

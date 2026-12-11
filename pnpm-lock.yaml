@@ -39,9 +39,15 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@gooma/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@gooma/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@gooma/remote':
         specifier: workspace:*
         version: link:../../packages/remote
@@ -152,6 +158,9 @@ importers:
 
   packages/auth:
     dependencies:
+      '@gooma/db':
+        specifier: workspace:*
+        version: link:../db
       '@gooma/shared':
         specifier: workspace:*
         version: link:../shared
@@ -171,6 +180,9 @@ importers:
 
   packages/db:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@gooma/shared':
         specifier: workspace:*
         version: link:../shared
@@ -374,6 +386,9 @@ packages:
     resolution: {integrity: sha512-ZMzBUyHBzwDUxcHadEhvOvmoPmMQGMZgaMRJu8ohELeI6IaxoVH9ZhdF/OHnY3/yykv3Glev8Tnbh4aZY/0B0w==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
+
+  '@electric-sql/pglite@0.6.3':
+    resolution: {integrity: sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ==}
 
   '@electron/asar@3.4.1':
     resolution: {integrity: sha512-i4/rNPRS84t0vSRa2HorerGRXWyF4vThfHesw0dmcWHp+cspK743UanA0suA5Q5y8kzY2y6YKrvbIUn69BCAiA==}
@@ -2756,6 +2771,8 @@ snapshots:
   '@capacitor/status-bar@8.0.4(@capacitor/core@8.6.3)':
     dependencies:
       '@capacitor/core': 8.6.3
+
+  '@electric-sql/pglite@0.6.3': {}
 
   '@electron/asar@3.4.1':
     dependencies:

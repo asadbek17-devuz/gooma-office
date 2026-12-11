@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const alias = {};
-const EXTERNAL = ['electron', 'better-sqlite3', 'pg-native', 'cpu-features', 'fsevents', '@homebridge/node-pty-prebuilt-multiarch'];
+const EXTERNAL = ['electron', 'better-sqlite3', 'pg-native', 'cpu-features', 'fsevents', '@homebridge/node-pty-prebuilt-multiarch', '@electric-sql/pglite'];
 
 export async function buildMain() {
   await esbuild({

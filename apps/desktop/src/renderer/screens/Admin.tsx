@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { AdminOverview, AdminProjectRow, AdminUserRow, AuditEntry, DeviceInfo, LoginEvent } from '@gooma/shared';
 import { passwordProblems } from '@gooma/shared';
 import { ArrowLeft, ShieldCheck, Users, Smartphone, AlertTriangle, CircleCheck, X, Trash2, LayoutDashboard, FolderKanban, History } from 'lucide-react';
-import { adminApi } from '../bridge';
+import { adminApi, bridge } from '../bridge';
 import { Checklist, PasswordInput, UserMenu } from '../auth';
 import { Logo } from '../Logo';
 import { ActivityView, DevicesView, Overview, ProjectsView, UsersView } from '../admin/Views';
@@ -22,6 +22,8 @@ type Act = { kind: 'reset' | 'delete'; user: AdminUserRow } | null;
 export function Admin({ onBack }: { onBack: () => void }) {
   const api = adminApi;
   const [tab, setTab] = useState<Tab>('overview');
+  const [dbLabel, setDbLabel] = useState('');
+  useEffect(() => { void bridge.dbInfo?.().then((d) => setDbLabel(d.label), () => {}); }, []);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [events, setEvents] = useState<LoginEvent[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
@@ -58,7 +60,7 @@ export function Admin({ onBack }: { onBack: () => void }) {
           <div className="row"><button className="btn" onClick={onBack}><ArrowLeft size={16} />Orqaga</button><UserMenu /></div>
         </header>
         <div className="hero"><div><div className="eyebrow">Administrator</div><h1><ShieldCheck size={26} style={{ verticalAlign: -3, marginRight: 8, color: 'var(--orange-2)' }} />Boshqaruv paneli</h1>
-          <p>Bu panel faqat shu kompyuterdagi gooma foydalanuvchilarini ko‘rsatadi</p></div></div>
+          <p>Bu panel faqat shu kompyuterdagi gooma foydalanuvchilarini ko‘rsatadi{dbLabel && <> · Baza: {dbLabel}</>}</p></div></div>
         {err && <div className="err" role="alert">{err}</div>}
         <div className="adlayout">
           <nav className="adnav" aria-label="Bo‘limlar">{TABS.map((t) => (

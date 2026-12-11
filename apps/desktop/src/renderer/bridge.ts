@@ -129,7 +129,7 @@ function createMock(): GoomaBridge {
   };
 }
 
-export const bridge: GoomaBridge & { liveStatus?: () => Promise<import('@gooma/shared').ProjectLiveStatus[]> } = window.gooma ?? createMock();
+export const bridge: GoomaBridge & { liveStatus?: () => Promise<import('@gooma/shared').ProjectLiveStatus[]>; dbInfo?: () => Promise<{ embedded: boolean; label: string }> } = window.gooma ?? createMock();
 
 // ── Foydalanuvchilar: haqiqiy ko'prik yoki brauzer uchun xotiradagi soxta ko'prik ──
 export interface UsersExt {

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
+import { createPool, type SqlPool } from './pool.js';
 import type { AgentInfo, SyncSettings, ModuleInfo, PermissionMode, PmReport, Project, ReportInterval, RoleId, SaverMode, Task, TaskStatus, TeamConfig, UsageStats } from '@gooma/shared';
 import { DEFAULT_URL, migrate } from './migrate.js';
 
 export { migrate } from './migrate.js';
+export * from './pool.js';
 
 export interface AgentRow { id: string; projectId: string; role: RoleId; name: string; sessionId?: string; memoryOffset: number }
 export interface FeedRow { id: number; at: string; who: string; text: string; color?: string }
@@ -45,12 +46,12 @@ export type Db = ReturnType<typeof createDbFromPool>;
 
 export async function createDb(opts?: string | DbOptions) {
   const o: DbOptions = typeof opts === 'string' ? { url: opts } : opts ?? {};
-  const pool = new pg.Pool({ connectionString: o.url ?? process.env.GOOMA_DATABASE_URL ?? DEFAULT_URL });
+  const pool = createPool(o.url ?? process.env.GOOMA_DATABASE_URL ?? DEFAULT_URL);
   await migrate(pool);
   return createDbFromPool(pool, o.ownerId, o.cipher);
 }
 
-function createDbFromPool(pool: pg.Pool, ownerId?: string, cipher?: FieldCipher) {
+function createDbFromPool(pool: SqlPool, ownerId?: string, cipher?: FieldCipher) {
   const owner = ownerId ?? null;
   const q = (text: string, params?: unknown[]) => pool.query(text, params);
   // Egalik sharti: $n = ownerId. Bola jadvallar loyiha orqali tekshiriladi.

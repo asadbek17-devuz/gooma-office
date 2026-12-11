@@ -7,6 +7,7 @@ import { startRemoteServer, type RemoteServer } from '@gooma/remote';
 import type { ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
 import { createEngine } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
+import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@gooma/db';
 import { registerNvim, closeAllNvim } from './nvim';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
@@ -21,10 +22,40 @@ let auth: Auth | null = null;
 let user: UserPublic | null = null;
 let cipher: Cipher | null = null;
 let locked = false;
-const dbUrl = () => process.env.GOOMA_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://localhost:5432/gooma';
+const pgLabel = (u: string) => { try { const x = new URL(u); return `${x.hostname}${x.port ? ':' + x.port : ''}${x.pathname}`; } catch { return 'noma’lum'; } };
+const DEFAULT_PG = 'postgres://localhost:5432/gooma';
+const logFile = () => path.join(app.getPath('userData'), 'main.log');
+function log(...a: unknown[]) {
+  const line = `${new Date().toISOString()} ${a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? (x.stack ?? x.message) : JSON.stringify(x))).join(' ')}`;
+  console.log(line);
+  try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.appendFileSync(logFile(), line + '\n'); } catch { /* ignore */ }
+}
+/** Baza manzili: aniq GOOMA_DATABASE_URL -> shu; aks holda mahalliy PostgreSQL tez tekshiriladi, bo'lmasa ichki baza (PGlite). */
+let dbTarget: Promise<{ url: string; embedded: boolean; label: string }> | null = null;
+const resolveDb = () => (dbTarget ??= (async () => {
+  const explicit = process.env.GOOMA_DATABASE_URL ?? process.env.DATABASE_URL;
+  let r: { url: string; embedded: boolean };
+  if (explicit) r = { url: explicit, embedded: isPgliteUrl(explicit) };
+  else {
+    const pr = process.env.GOOMA_FORCE_EMBEDDED_DB === '1' ? { ok: false, error: 'GOOMA_FORCE_EMBEDDED_DB=1' } : await probePostgres(DEFAULT_PG, 1500);
+    if (pr.ok) r = { url: DEFAULT_PG, embedded: false };
+    else { log('PostgreSQL topilmadi, ichki baza (PGlite) ishlatiladi:', pr.error ?? ''); r = { url: 'pglite:' + path.join(app.getPath('userData'), 'db'), embedded: true }; }
+  }
+  const label = r.embedded ? 'Ichki baza (o‘rnatish shart emas)' : `PostgreSQL: ${pgLabel(r.url)}`;
+  log('baza:', label);
+  return { ...r, label };
+})());
+const dbUrl = async () => (await resolveDb()).url;
+/** DB xatolarini tushunarli o'zbekcha xabarga aylantiradi (tafsilot logga yoziladi). */
+async function dbGuard<T extends { ok: boolean; error?: string }>(what: string, fn: () => Promise<T>): Promise<T | { ok: false; error: string }> {
+  try { return await fn(); } catch (e) {
+    log(`${what}: baza xatosi`, e instanceof Error ? e : errMessage(e));
+    return { ok: false, error: `Ma'lumotlar bazasiga ulanib bo‘lmadi: ${errMessage(e)}` };
+  }
+}
 const requireUser = () => { if (!user || locked) throw new Error('Avval tizimga kiring'); return user; };
 const userDir = (id: string) => path.join(app.getPath('userData'), 'users', id);
-const getAuth = async () => (auth ??= await createAuth(dbUrl()));
+const getAuth = async () => (auth ??= await createAuth(await dbUrl()));
 
 function emit(channel: string, payload: unknown) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -91,7 +122,7 @@ async function getEngine(): Promise<Engine> {
     try { fs.chmodSync(claudeDir, 0o700); } catch { /* ignore */ }
     process.env.CLAUDE_CONFIG_DIR = claudeDir; // spawn qilingan claude jarayonlari meros oladi
     const opts = {
-      onEvent, onApproval, dryRun: process.env.GOOMA_DRY_RUN === '1', databaseUrl: dbUrl(),
+      onEvent, onApproval, dryRun: process.env.GOOMA_DRY_RUN === '1', databaseUrl: await dbUrl(),
       ownerId: u.id, cipher, claudeEnv: { CLAUDE_CONFIG_DIR: claudeDir }, env: { CLAUDE_CONFIG_DIR: claudeDir },
     };
     const e = await createEngine(opts as unknown as Parameters<typeof createEngine>[0]);
@@ -128,10 +159,11 @@ function registerIpc() {
 
   // users.* — kirishsiz ishlaydi
   ipcMain.handle('gooma:users.hasUsers', async () => (await getAuth()).hasUsers());
-  ipcMain.handle('gooma:users.register', async (_e, u: string, n: string, p: string): Promise<AuthResult> => (await getAuth()).register(String(u), String(n), String(p)));
+  ipcMain.handle('gooma:users.register', async (_e, u: string, n: string, p: string): Promise<AuthResult> => dbGuard('register', async () => (await getAuth()).register(String(u), String(n), String(p))));
+  ipcMain.handle('gooma:app.dbInfo', async () => { const d = await resolveDb(); return { embedded: d.embedded, label: d.label }; });
   ipcMain.handle('gooma:users.login', async (_e, u: string, p: string): Promise<AuthResult> => {
     if (user) await endSession();
-    const r = await (await getAuth()).login(String(u), String(p));
+    const r = await dbGuard('login', async () => (await getAuth()).login(String(u), String(p))) as Awaited<ReturnType<Auth['login']>>;
     if (!r.ok || !r.user || !r.cipher) return { ok: false, error: r.error };
     user = r.user; cipher = r.cipher; locked = false;
     return { ok: true, user: r.user };
@@ -237,6 +269,14 @@ app.whenReady().then(() => {
   registerIpc();
   registerNvim(() => win?.webContents ?? null, () => { requireUser(); });
   createWindow();
+  // Bazani oldindan ishga tushirish: sxema (migratsiya) va auth jadvallari; xato bo'lsa logga yoziladi.
+  void (async () => {
+    try {
+      const p = createPool(await dbUrl()); await migrate(p); await p.end();
+      await getAuth();
+      log('baza tayyor: migratsiyalar bajarildi');
+    } catch (e) { log('baza ishga tushmadi', e instanceof Error ? e : errMessage(e)); }
+  })();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 

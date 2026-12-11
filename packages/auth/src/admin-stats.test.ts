@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import pg from 'pg';
+import { createPool } from '@gooma/db';
 import { createAuth, FORBIDDEN_ERR, type Auth } from './index';
 
 const URL = process.env.GOOMA_TEST_DATABASE_URL ?? 'postgres://localhost:5432/gooma_test';
 const PW = 'parol12345';
 const u = (s: string) => `${s}_${Math.random().toString(36).slice(2, 8)}`;
 let auth: Auth;
-const pool = () => new pg.Pool({ connectionString: URL });
+const pool = () => createPool(URL);
 const made: string[] = [];
 
 async function mkAdmin() {

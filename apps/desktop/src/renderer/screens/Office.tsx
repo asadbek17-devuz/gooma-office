@@ -42,6 +42,8 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
   const [nvOn, setNvOn] = useState(() => localStorage.getItem('gooma.nvim.enabled') !== '0');
   const [nvOpen, setNvOpen] = useState(false);
   const [cfg, setCfg] = useState(false);
+  const [dbLabel, setDbLabel] = useState('');
+  useEffect(() => { void bridge.dbInfo?.().then((d) => setDbLabel(d.label), () => {}); }, []);
   const [pgOpen, setPgOpen] = useState(false);
   const [ghOpen, setGhOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -127,6 +129,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
             {cfg && <div className="cfgpop">
               {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
               <button className="btn" style={{ marginTop: nvAvail ? 10 : 0 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
+              {dbLabel && <div className="tiny muted" style={{ marginTop: 10 }}>Baza: {dbLabel}</div>}
             </div>}
           </div>
         )}

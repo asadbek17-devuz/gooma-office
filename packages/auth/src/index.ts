@@ -1,5 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, createCipheriv, createDecipheriv, randomUUID } from 'node:crypto';
-import pg from 'pg';
+import { createPool } from '@gooma/db';
 import { passwordProblems, type AdminOverview, type AdminProjectRow, type AdminUserDetail, type AdminUserRow, type AuditEntry, type AuthResult, type LoginEvent, type UserPublic } from '@gooma/shared';
 import { createCipher, type Cipher } from './cipher';
 
@@ -106,7 +106,7 @@ export interface Auth {
 }
 
 export async function createAuth(dbUrl: string): Promise<Auth> {
-  const pool = new pg.Pool({ connectionString: dbUrl, max: 4 });
+  const pool = createPool(dbUrl, 4);
   await pool.query(SCHEMA);
   const ghost = new Map<string, { n: number; until: number }>(); // mavjud bo'lmagan loginlar uchun
   const dummySalt = randomBytes(16);

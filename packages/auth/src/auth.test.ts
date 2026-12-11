@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import pg from 'pg';
+import { createPool } from '@gooma/db';
 import { createAuth, DISABLED_ERR, GENERIC_ERR, type Auth } from './index';
 
 const URL = process.env.GOOMA_TEST_DATABASE_URL ?? 'postgres://localhost:5432/gooma_test';
@@ -9,11 +9,11 @@ const u = (s: string) => `${s}_${Math.random().toString(36).slice(2, 8)}`;
 
 beforeAll(async () => {
   auth = await createAuth(URL);
-  const p = new pg.Pool({ connectionString: URL });
+  const p = createPool(URL);
   await p.query('DELETE FROM gooma_users'); await p.query('DELETE FROM gooma_login_events'); await p.end();
 });
 afterAll(async () => {
-  const p = new pg.Pool({ connectionString: URL });
+  const p = createPool(URL);
   await p.query('DELETE FROM gooma_users'); await p.end(); await auth.close();
 });
 
@@ -145,4 +145,4 @@ async function mkAdmin(p: string) {
   const c = pool(); await c.query('UPDATE gooma_users SET is_admin=true WHERE id=$1', [user.id]); await c.end();
   return user;
 }
-const pool = () => new pg.Pool({ connectionString: URL });
+const pool = () => createPool(URL);

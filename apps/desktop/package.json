@@ -11,7 +11,9 @@
     "dist:win": "node scripts/build.mjs && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@gooma/auth": "workspace:*",
+    "@gooma/db": "workspace:*",
     "@gooma/remote": "workspace:*",
     "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0"
   },
