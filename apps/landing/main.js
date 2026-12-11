@@ -1,14 +1,17 @@
 // Yuklab olish havolalari — faqat shu yerni o‘zgartiring.
 // GitHub Releases ishlatsangiz, URL'larni to‘liq manzilga almashtiring.
+// Internetda (Vercel) fayllar GitHub Releases'dan olinadi; lokal serverda downloads/ papkasidan.
+const RELEASE_BASE = 'https://github.com/addevuz17/gooma-releases/releases/download/v0.1.0/';
+const FILE_BASE = /^(localhost|127\.0\.0\.1|192\.168\.|10\.)/.test(location.hostname) || false ? 'downloads/' : RELEASE_BASE;
 const DOWNLOADS = {
   version: '0.1.0',
-  linuxAppImage: 'downloads/gooma-0.1.0-x86_64.AppImage',
-  linuxTar: 'downloads/gooma-0.1.0-x64.tar.gz',
-  linuxDeb: 'downloads/gooma-0.1.0-amd64.deb',
-  linuxRpm: 'downloads/gooma-0.1.0-x86_64.rpm',
-  windowsExe: 'downloads/gooma-setup-0.1.0.exe',
-  windowsZip: 'downloads/gooma-0.1.0-win-x64.zip',
-  android: 'downloads/gooma-0.1.0-android.apk',
+  linuxAppImage: FILE_BASE + 'gooma-0.1.0-x86_64.AppImage',
+  linuxTar: FILE_BASE + 'gooma-0.1.0-x64.tar.gz',
+  linuxDeb: FILE_BASE + 'gooma-0.1.0-amd64.deb',
+  linuxRpm: FILE_BASE + 'gooma-0.1.0-x86_64.rpm',
+  windowsExe: FILE_BASE + 'gooma-setup-0.1.0.exe',
+  windowsZip: FILE_BASE + 'gooma-0.1.0-win-x64.zip',
+  android: FILE_BASE + 'gooma-0.1.0-android.apk',
   // Qaysi fayllar tayyor ekanini belgilang (false = "Tez orada")
   available: { linuxAppImage: true, linuxTar: true, linuxDeb: true, linuxRpm: false, windowsExe: true, windowsZip: true, android: true },
   // Ixtiyoriy SHA-256 (kalit = yuqoridagi nom). Bo‘sh bo‘lsa ko‘rsatilmaydi.
