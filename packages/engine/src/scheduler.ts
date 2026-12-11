@@ -13,6 +13,8 @@ export type Executor = (agent: AgentState, task: Task) => Promise<{ ok: boolean;
 
 export class Scheduler {
   paused = false;
+  /** Reja tasdig'ini kutmoqda: dev vazifalar boshlanmaydi. */
+  gated = false;
   /** shutdown: to'xtatilgan vazifalar holati o'zgartirilmaydi (keyingi ochilishda queued bo'ladi). */
   stopped = false;
   /** Foydalanuvchi qarorini kutayotgan vazifalar — ishga tushirilmaydi. */
@@ -62,7 +64,7 @@ export class Scheduler {
   }
 
   private async tick(): Promise<void> {
-    if (this.paused) return;
+    if (this.paused || this.gated) return;
     const { ctx } = this;
     const tasks = await ctx.db.listTasks(ctx.project.id);
     const byId = new Map(tasks.map((t) => [t.id, t]));

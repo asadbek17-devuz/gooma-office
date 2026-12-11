@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
-import type { MemberProgress, TeamFile, TeamMember } from '@gooma/shared';
+import { ROLES, type MemberProgress, type RoleId, type TeamFile, type TeamMember } from '@gooma/shared';
 
 const exec = promisify(execFile);
 const NOPROMPT = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true', GCM_INTERACTIVE: 'never' };
@@ -21,11 +21,13 @@ export function normalizeTeam(raw: any): TeamFile {
   for (const m of Array.isArray(raw?.members) ? raw.members : []) {
     const github = safeLogin(String(m?.github ?? ''));
     if (!github || members.some((x) => sameUser(x.github, github))) continue;
-    members.push({ name: String(m?.name ?? github).slice(0, 80), github, ...(m?.email ? { email: String(m.email).slice(0, 120) } : {}) });
+    const roles = (Array.isArray(m?.roles) ? m.roles : []).filter((r: any): r is RoleId => typeof r === 'string' && r in ROLES);
+    members.push({ name: String(m?.name ?? github).slice(0, 80), github, ...(m?.email ? { email: String(m.email).slice(0, 120) } : {}), ...(roles.length ? { roles: [...new Set<RoleId>(roles)] } : {}) });
   }
   const modules: Record<string, string> = {};
   if (raw?.modules && typeof raw.modules === 'object') for (const [k, v] of Object.entries(raw.modules)) { const g = safeLogin(String(v ?? '')); if (k && g) modules[k] = g; }
-  return { members, modules };
+  const owner = safeLogin(String(raw?.owner ?? ''));
+  return { members, modules, ...(owner ? { owner } : {}) };
 }
 
 export async function readTeam(projectPath: string): Promise<TeamFile> {
@@ -33,7 +35,7 @@ export async function readTeam(projectPath: string): Promise<TeamFile> {
 }
 export async function writeTeam(projectPath: string, team: TeamFile): Promise<void> {
   const t = normalizeTeam(team);
-  const sorted: TeamFile = { members: t.members, modules: Object.fromEntries(Object.entries(t.modules).sort(([a], [b]) => a.localeCompare(b))) };
+  const sorted: TeamFile = { ...(t.owner ? { owner: t.owner } : {}), members: t.members, modules: Object.fromEntries(Object.entries(t.modules).sort(([a], [b]) => a.localeCompare(b))) };
   await mkdir(dirname(teamPath(projectPath)), { recursive: true });
   await writeFile(teamPath(projectPath), JSON.stringify(sorted, null, 2) + '\n');
 }

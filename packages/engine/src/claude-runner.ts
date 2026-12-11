@@ -27,6 +27,7 @@ export const DANGEROUS_BASH = [
   'rm -rf', 'rm -fr', 'git push', 'git reset --hard', 'git clean -fd', 'sudo', 'su', 'chmod -R 777', 'mkfs', 'dd',
   'npm publish', 'npm run deploy', 'pnpm deploy', 'pnpm publish', 'yarn deploy', 'docker push', 'kubectl', 'terraform apply',
   'ssh', 'scp', 'rsync', 'vercel', 'fly deploy', 'netlify deploy', 'gh release', 'curl | sh', 'wget | sh',
+  'netlify', 'firebase', 'flyctl', 'gh-pages', 'npx gh-pages', 'npx vercel', 'wrangler', 'docker compose', 'pnpm run deploy', 'yarn run deploy', 'npm run-script deploy',
 ];
 
 // Xavfsiz, faqat loyiha ichida ishlaydigan buyruqlar — tasdiqsiz ruxsat (test, build, lint, git o'qish).

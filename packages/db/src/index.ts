@@ -8,7 +8,7 @@ export * from './pool.js';
 
 export interface AgentRow { id: string; projectId: string; role: RoleId; name: string; sessionId?: string; memoryOffset: number }
 export interface FeedRow { id: number; at: string; who: string; text: string; color?: string }
-export interface NewProject { name: string; path: string; team: TeamConfig; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
+export interface NewProject { name: string; path: string; team: TeamConfig; autoApprovePlan?: boolean; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
 export interface NewTask { projectId: string; title: string; role: RoleId; prompt: string; dependsOn?: string[]; id?: string; moduleId?: string; estimateMin?: number }
 export type TaskPatch = Partial<Pick<Task, 'title' | 'assigneeId' | 'prompt' | 'status' | 'progress' | 'moduleId'>> & { output?: string; estimateMin?: number };
 /** Vazifa + arxitektor bahosi (daqiqa). */
@@ -19,7 +19,7 @@ export type ModulePatch = Partial<Omit<ModuleInfo, 'id' | 'projectId'>>;
 const iso = (d: Date | string) => new Date(d).toISOString();
 const toProject = (r: any): Project => ({
   id: r.id, name: r.name, path: r.path, team: r.team, permissionMode: r.permission_mode, saverMode: r.saver_mode,
-  reportInterval: r.report_interval, status: r.status, createdAt: iso(r.created_at), lastActiveAt: iso(r.last_active_at),
+  reportInterval: r.report_interval, autoApprovePlan: !!r.auto_approve_plan, status: r.status, createdAt: iso(r.created_at), lastActiveAt: iso(r.last_active_at),
 });
 const toTask = (r: any): TaskRow => ({
   id: r.id, projectId: r.project_id, moduleId: r.module_id ?? undefined, estimateMin: r.estimate_min ?? 0, title: r.title, role: r.role, assigneeId: r.assignee_id ?? undefined, prompt: r.prompt,
@@ -82,8 +82,8 @@ function createDbFromPool(pool: SqlPool, ownerId?: string, cipher?: FieldCipher)
     async listProjects(): Promise<Project[]> {
       return (await q(`SELECT * FROM projects WHERE ${ownProj(1)} ORDER BY last_active_at DESC`, [owner])).rows.map(toProject);
     },
-    async updateProject(id: string, patch: Partial<Pick<Project, 'name' | 'team' | 'permissionMode' | 'saverMode' | 'reportInterval' | 'status'>>): Promise<Project | undefined> {
-      const map: Record<string, string> = { name: 'name', team: 'team', permissionMode: 'permission_mode', saverMode: 'saver_mode', reportInterval: 'report_interval', status: 'status' };
+    async updateProject(id: string, patch: Partial<Pick<Project, 'name' | 'team' | 'permissionMode' | 'saverMode' | 'reportInterval' | 'status' | 'autoApprovePlan'>>): Promise<Project | undefined> {
+      const map: Record<string, string> = { name: 'name', team: 'team', permissionMode: 'permission_mode', saverMode: 'saver_mode', reportInterval: 'report_interval', status: 'status', autoApprovePlan: 'auto_approve_plan' };
       const sets: string[] = ['last_active_at=now()']; const vals: unknown[] = [id];
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined || !map[k]) continue;
@@ -166,6 +166,15 @@ function createDbFromPool(pool: SqlPool, ownerId?: string, cipher?: FieldCipher)
       const r = await q(`UPDATE modules SET ${sets.join(',')} WHERE id=$1 AND ${ownChild('project_id', vals.length)} RETURNING *`, vals);
       return r.rows[0] ? toModule(r.rows[0]) : undefined;
     },
+    async getPendingPlan(projectId: string): Promise<unknown | undefined> {
+      const r = await q(`SELECT pending_plan FROM projects WHERE id=$1 AND ${ownProj(2)}`, [projectId, owner]);
+      return r.rows[0]?.pending_plan ?? undefined;
+    },
+    async setPendingPlan(projectId: string, plan: unknown | null): Promise<void> {
+      await q(`UPDATE projects SET pending_plan=$2 WHERE id=$1 AND ${ownProj(3)}`, [projectId, plan == null ? null : JSON.stringify(plan), owner]);
+    },
+    async deleteTask(id: string): Promise<void> { await q(`DELETE FROM tasks WHERE id=$1 AND ${ownChild('project_id', 2)}`, [id, owner]); },
+    async deleteModule(id: string): Promise<void> { await q(`DELETE FROM modules WHERE id=$1 AND ${ownChild('project_id', 2)}`, [id, owner]); },
     async listModules(projectId: string): Promise<ModuleInfo[]> {
       return (await q(`SELECT * FROM modules WHERE project_id=$1 AND ${ownChild('project_id', 2)} ORDER BY position, id`, [projectId, owner])).rows.map(toModule);
     },

@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { startRemoteServer, type RemoteServer } from '@gooma/remote';
-import type { ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
+import { qrDataUrl, startRemoteServer, type RemoteServer } from '@gooma/remote';
+import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
 import { createEngine } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
 import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@gooma/db';
@@ -157,6 +157,40 @@ function registerIpc() {
     return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
   });
 
+  // Arxitektura eksporti: yo'l faqat saqlash dialogidan olinadi; kengaytma va hajm tekshiriladi.
+  h('gooma:arch.read', async (pid: string) => {
+    const p = (await (await getEngine()).listProjects()).find((x) => x.id === String(pid));
+    if (!p) return '';
+    try { return fs.readFileSync(path.join(p.path, 'docs', 'ARXITEKTURA.md'), 'utf8').slice(0, 2_000_000); } catch { return ''; }
+  });
+  h('gooma:arch.save', async (req: ArchSaveRequest) => {
+    const FILTER: Record<string, { name: string; ext: string }> = { pdf: { name: 'PDF', ext: 'pdf' }, png: { name: 'PNG', ext: 'png' }, svg: { name: 'SVG', ext: 'svg' }, md: { name: 'Markdown', ext: 'md' }, json: { name: 'JSON', ext: 'json' } };
+    const f = FILTER[String(req?.kind)];
+    if (!f) return { ok: false, error: 'Noto‘g‘ri tur' };
+    const MAX = 40 * 1024 * 1024;
+    const text = typeof req.text === 'string' ? req.text : undefined, html = typeof req.html === 'string' ? req.html : undefined, b64 = typeof req.base64 === 'string' ? req.base64 : undefined;
+    if ((text?.length ?? 0) > MAX || (html?.length ?? 0) > MAX || (b64?.length ?? 0) > MAX * 1.4) return { ok: false, error: 'Fayl juda katta' };
+    if (req.kind === 'pdf' ? html === undefined : req.kind === 'png' ? b64 === undefined : text === undefined) return { ok: false, error: 'Ma’lumot yo‘q' };
+    const base = String(req.defaultName ?? 'arxitektura').replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 80) || 'arxitektura';
+    const o = { defaultPath: path.join(app.getPath('documents'), `${base}.${f.ext}`), filters: [{ name: f.name, extensions: [f.ext] }] };
+    const r = win ? await dialog.showSaveDialog(win, o) : await dialog.showSaveDialog(o);
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    const out = r.filePath.toLowerCase().endsWith('.' + f.ext) ? r.filePath : `${r.filePath}.${f.ext}`;
+    try {
+      if (req.kind === 'pdf') {
+        const w = new BrowserWindow({ show: false, webPreferences: { partition: 'arch-pdf', sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false } });
+        try {
+          w.webContents.on('will-navigate', (ev) => ev.preventDefault());
+          w.webContents.session.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !d.url.startsWith('data:') }));
+          await w.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html!, 'utf8').toString('base64'));
+          fs.writeFileSync(out, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } }));
+        } finally { w.destroy(); }
+      } else if (req.kind === 'png') fs.writeFileSync(out, Buffer.from(b64!, 'base64'));
+      else fs.writeFileSync(out, text!, 'utf8');
+      return { ok: true, path: out };
+    } catch (e) { return { ok: false, error: errMessage(e) }; }
+  });
+
   // users.* — kirishsiz ishlaydi
   ipcMain.handle('gooma:users.hasUsers', async () => (await getAuth()).hasUsers());
   ipcMain.handle('gooma:users.register', async (_e, u: string, n: string, p: string): Promise<AuthResult> => dbGuard('register', async () => (await getAuth()).register(String(u), String(n), String(p))));
@@ -232,10 +266,30 @@ function registerIpc() {
   h('gooma:github.verify', async (url: string) => (await getEngine()).github.verify(String(url)));
   h('gooma:github.clone', async (url: string, dest: string, name?: string) => (await getEngine()).github.clone(String(url), String(dest), name ? String(name) : undefined));
   h('gooma:github.identity', async () => (await getEngine()).github.identity());
+  h('gooma:github.searchUsers', async (q: string) => (await getEngine()).github.searchUsers(String(q).slice(0, 60)));
+  h('gooma:github.invite', async (pid: string, login: string, roles: string[]) => (await getEngine()).github.invite(String(pid), String(login), (Array.isArray(roles) ? roles : []).map(String) as never));
+  h('gooma:github.inviteStatus', async (pid: string) => (await getEngine()).github.inviteStatus(String(pid)));
+  h('gooma:github.invitations', async () => (await getEngine()).github.invitations());
+  h('gooma:github.acceptInvitation', async (id: number, dest?: string) => (await getEngine()).github.acceptInvitation(Number(id), dest ? String(dest) : undefined));
+  h('gooma:github.declineInvitation', async (id: number) => (await getEngine()).github.declineInvitation(Number(id)));
+  // ───── Bulut vazifalari (GitHub Actions). Tokenlar saqlanmaydi/log'ga yozilmaydi ─────
+  h('gooma:cloud.info', async (pid: string) => (await getEngine()).cloud.info(String(pid)));
+  h('gooma:cloud.createRepo', async (pid: string) => (await getEngine()).cloud.createRepo(String(pid)));
+  h('gooma:cloud.installWorkflow', async (pid: string, model?: string) => (await getEngine()).cloud.installWorkflow(String(pid), model ? String(model) : undefined));
+  h('gooma:cloud.setSecret', async (pid: string, token: string) => (await getEngine()).cloud.setSecret(String(pid), String(token)));
+  h('gooma:cloud.tasks', async (pid: string) => (await getEngine()).cloud.tasks(String(pid)));
+  h('gooma:cloud.merge', async (pid: string, pr: number) => (await getEngine()).cloud.merge(String(pid), Number(pr)));
+  h('gooma:cloud.comment', async (pid: string, n: number, text: string) => (await getEngine()).cloud.comment(String(pid), Number(n), String(text)));
+  h('gooma:cloud.createTask', async (pid: string, t: string, b: string) => (await getEngine()).cloud.createTask(String(pid), String(t), String(b)));
+  h('gooma:cloud.qr', async (t: string) => qrDataUrl(String(t).slice(0, 200)));
   // ───── /GitHub ─────
   h('gooma:limits.refresh', async () => { await (await getEngine()).refreshLimits(); });
   h('gooma:auth.status', async () => (await getEngine()).authStatus());
   h('gooma:auth.login', async () => (await getEngine()).login());
+  h('gooma:auth.switch', async () => {
+    if (user) { try { fs.rmSync(limitsFile(user.id), { force: true }); } catch { /* yo'q */ } }
+    return (await getEngine()).switchAccount();
+  });
 }
 
 function createWindow() {

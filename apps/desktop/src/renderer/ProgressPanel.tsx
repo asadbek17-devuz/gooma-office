@@ -1,15 +1,17 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ROLES, type ModuleInfo, type ModuleStatus, type ProjectProgress, type Task, type TeamState } from '@gooma/shared';
+import { ROLES, type PlanProposal, type ModuleInfo, type ModuleStatus, type ProjectProgress, type Task, type TeamState } from '@gooma/shared';
 import { bridge } from './bridge';
 import { Check, ChevronDown, ChevronRight, ChevronUp, FileText, X } from 'lucide-react';
 import { PHASES, fmtMin } from './format';
 import './team.css';
+import { TeamPlan } from './TeamPlan';
+import { PlanCard } from './PlanCard';
 
 const ST: Record<ModuleStatus, string> = { planned: 'Rejada', in_progress: 'Ishda', testing: 'Testda', done: 'Tayyor', blocked: 'Bloklangan' };
 const TST: Record<string, string> = { queued: 'Navbatda', in_progress: 'Ishda', testing: 'Testda', review: 'Tekshiruvda', done: 'Tayyor', failed: 'Xato', blocked: 'Bloklangan' };
 type Key = 'default' | 'progress' | 'remainingMin';
 
-export function ProgressPanel({ progress, tasks, team, projectId, onClose }: { progress: ProjectProgress | null; tasks: Task[]; team?: TeamState | null; projectId?: string; onClose: () => void }) {
+export function ProgressPanel({ progress, tasks, team, projectId, proposal, planBusy, onClose, onArch }: { onArch?: () => void; progress: ProjectProgress | null; tasks: Task[]; team?: TeamState | null; projectId?: string; proposal?: PlanProposal | null; planBusy?: boolean; onClose: () => void }) {
   const teamMode = !!team?.settings.remoteUrl;
   const members = team?.team.members ?? [];
   const ownerOf = (m: ModuleInfo) => team?.team.modules[m.name] ?? team?.team.modules[m.id] ?? '';
@@ -38,6 +40,10 @@ export function ProgressPanel({ progress, tasks, team, projectId, onClose }: { p
   return (
     <div className="pgov">
       <div className="pghead"><h2>Loyiha progressi</h2><button className="sq" aria-label="Yopish" onClick={onClose}><X size={18} /></button></div>
+      {proposal && projectId && <PlanCard proposal={proposal} busy={planBusy}
+        onApprove={(stack) => void bridge.send({ type: 'plan.approve', projectId, stack })}
+        onRevise={(text) => void bridge.send({ type: 'plan.revise', projectId, text })}
+        onCancel={() => void bridge.send({ type: 'plan.cancel', projectId })} />}
       {!progress ? (
         <div className="pgempty">Arxitektor hali reja tuzmagan — PM ga vazifa yozing</div>
       ) : (<>
@@ -54,8 +60,9 @@ export function ProgressPanel({ progress, tasks, team, projectId, onClose }: { p
           <div className="pcard"><span className="tiny muted">Sarflandi</span><b>{fmtMin(progress.spentMin)}</b></div>
           <div className="pcard"><span className="tiny muted">Qoldi (taxminan)</span><b>~{fmtMin(progress.remainingMin)}</b></div>
           <div className="pcard"><span className="tiny muted">Modullar</span><b>{doneN} / {mods.length}</b>
-            {progress.architectureDoc && <span className="tiny doclink mono"><FileText size={13} />{progress.architectureDoc}</span>}</div>
+            {progress.architectureDoc && <span className="tiny doclink mono" style={{ cursor: onArch ? 'pointer' : undefined }} onClick={onArch}><FileText size={13} />{progress.architectureDoc}</span>}</div>
         </div>
+        {teamMode && team && projectId && <TeamPlan team={team} projectId={projectId} progress={progress} />}
         <div className="twrap">
           <table className="mtable">
             <thead><tr>

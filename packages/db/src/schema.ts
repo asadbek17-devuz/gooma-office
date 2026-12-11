@@ -82,6 +82,8 @@ CREATE INDEX IF NOT EXISTS modules_project_idx ON modules(project_id, position);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS module_id text;
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS estimate_min integer NOT NULL DEFAULT 0;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id uuid;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS auto_approve_plan boolean NOT NULL DEFAULT false;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS pending_plan jsonb;
 CREATE INDEX IF NOT EXISTS projects_owner_idx ON projects(owner_id);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;

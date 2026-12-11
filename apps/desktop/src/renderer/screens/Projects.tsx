@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { bridge } from '../bridge';
 import type { ClaudeLimits, Project, ProjectLiveStatus } from '@gooma/shared';
 import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
 import { LimitPill } from '../LimitPill';
 import { Logo } from '../Logo';
 import { GithubClone } from '../GithubClone';
+import { Invitations } from '../Invitations';
 import { PHASES, fmtMin } from '../format';
-import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck, GitBranch } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck, GitBranch, Mail } from 'lucide-react';
 
 const ST = { running: 'Ishlayapti', paused: 'Pauzada', done: 'Tugagan' } as const;
 interface Props {
@@ -23,6 +25,8 @@ interface Props {
 export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin, onCloned }: Props) {
   const [ghOpen, setGhOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [invOpen, setInvOpen] = useState(false); const [invCount, setInvCount] = useState(0);
+  useEffect(() => { void bridge.github?.invitations?.().then((r) => setInvCount(r.ok ? r.items.length : 0)).catch(() => {}); }, []);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const running = list.filter((p) => statusOf(p) === 'running');
   const agents = running.reduce((a, p) => a + (live[p.id]?.activeAgents ?? 0), 0);
@@ -41,11 +45,13 @@ export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, 
             <button className="btn" onClick={() => setPhoneOpen(true)}><Smartphone size={16} />Telefon</button>
             {onAdmin && <button className="btn" onClick={onAdmin}><ShieldCheck size={16} />Boshqaruv paneli</button>}
             <button className="btn" onClick={() => setGhOpen(true)}><GitBranch size={16} />GitHub’dan ochish</button>
+            <button className="btn" onClick={() => setInvOpen(true)}><Mail size={16} />Takliflar{invCount > 0 && <span className="badgecount">{invCount}</span>}</button>
             <button className="btn primary" onClick={onNew}><Plus size={16} />Yangi loyiha</button>
             <UserMenu />
           </div>
         </header>
         {ghOpen && <GithubClone onClose={() => setGhOpen(false)} onDone={(id) => { setGhOpen(false); onCloned?.(id); }} />}
+        {invOpen && <Invitations onClose={() => setInvOpen(false)} onCount={setInvCount} onCloned={(id) => { setInvOpen(false); onCloned?.(id); }} />}
         {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
         <div className="hero"><div><div className="eyebrow">Ofislaringiz</div><h1>Loyihalar</h1><p>Bir nechta loyiha parallel ishlaydi — har biri o‘z jamoasi bilan.</p></div>
           {sel.size > 0 && <button className="btn primary" onClick={() => { onOpenMany(list.filter((p) => sel.has(p.id))); setSel(new Set()); }}><Layers size={16} />Tanlanganlarni ochish ({sel.size})</button>}

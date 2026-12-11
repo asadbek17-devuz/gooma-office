@@ -1,5 +1,6 @@
 import type { ModuleInfo, ModuleStatus, ProjectProgress, Task } from '@gooma/shared';
 import type { ProjectCtx } from './types.js';
+import { scheduleSxema } from './archdiagram.js';
 
 const FOLLOW = new Set(['tester', 'security']);
 const ACTIVE = new Set(['queued', 'in_progress', 'testing', 'review']);
@@ -36,7 +37,7 @@ export function etaMinutes(items: { id: string; remaining: number; dependsOn: st
 
 /** Loyiha progressi: modullar, vaqt baholari, bosqich. Hodisalar ≤ 1/intervalMs tezlikda yuboriladi. */
 export class Progress {
-  base: 'planning' | 'architecture' | 'building' = 'planning';
+  base: 'planning' | 'architecture' | 'awaiting_approval' | 'building' = 'planning';
   doc?: string;
   snapshot?: ProjectProgress;
   private mods: ModuleInfo[] = [];
@@ -54,6 +55,7 @@ export class Progress {
     for (const m of this.mods) this.persisted.set(m.id, JSON.stringify(m));
     if (this.mods.length) this.base = 'building';
   }
+  removeModules(ids: string[]): void { const s = new Set(ids); this.mods = this.mods.filter((m) => !s.has(m.id)); for (const i of ids) this.persisted.delete(i); this.touch(); }
   addModule(m: ModuleInfo): void { this.mods.push(m); this.touch(); }
   setBase(b: Progress['base']): void { this.base = b; this.touch(); }
   noteTask(t: Task): void {
@@ -127,6 +129,7 @@ export class Progress {
     const snap: ProjectProgress = { projectId: ctx.project.id, phase, progress: W ? r2(P / W) : phase === 'done' && !this.mods.length ? 100 : 0, spentMin: r2(spent), remainingMin: Math.min(MAX_ETA_MIN, remaining), modules: this.mods.map((m) => ({ ...m })), architectureDoc: this.doc };
     this.snapshot = snap;
     ctx.emit({ type: 'progress', progress: snap });
+    if (this.doc) scheduleSxema(ctx.project.path, snap.modules);
     for (const m of this.mods) {
       const j = JSON.stringify(m);
       if (this.persisted.get(m.id) !== j) { this.persisted.set(m.id, j); ctx.db.updateModule(m.id, m).catch(() => {}); }

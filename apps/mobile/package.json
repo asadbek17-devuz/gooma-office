@@ -5,11 +5,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@capacitor-mlkit/barcode-scanning": "^7.5.0",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
     "@gooma/office": "workspace:*",
     "@gooma/shared": "workspace:*",
     "lucide-react": "^1.90.0",
@@ -22,6 +24,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
-    "vite": "^6"
+    "vite": "^6",
+    "vitest": "^3.2.7"
   }
 }

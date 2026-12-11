@@ -1,21 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { ROLES, type ModuleInfo, type RoleId, type Task, type TeamConfig } from '@gooma/shared';
+import { ROLES, type ModuleInfo, type PlanStack, type RoleId, type StackChoice, type Task, type TeamConfig } from '@gooma/shared';
 import { mapRunEvent } from './events.js';
 import { readMemory } from './memory.js';
 import { extractJson, type Plan } from './pm.js';
 import { rolePrompt } from './roles.js';
 import { budgets } from './saver.js';
 import type { ProjectCtx } from './types.js';
+import { writeSxema } from './archdiagram.js';
 
 export const ARCH_DOC = 'docs/ARXITEKTURA.md';
 export interface NormTask { title: string; role: RoleId; prompt: string; estimateMin: number; deps: { m: number; t: number }[] }
 export interface NormModule { name: string; description: string; layer: string; ownerRole: RoleId; estimateMin: number; dependsOn: number[]; tasks: NormTask[] }
 
-const NOT_WORKERS: RoleId[] = ['pm', 'architect', 'secretary', 'saver'];
+const NOT_WORKERS: RoleId[] = ['pm', 'architect', 'secretary', 'saver', 'git'];
 const DEV_FALLBACK: RoleId[] = ['backend', 'frontend', 'mobile', 'designer', 'server'];
-const LAYER_ROLE: Record<string, RoleId> = { ui: 'frontend', api: 'backend', baza: 'backend', infra: 'server', xavfsizlik: 'security', test: 'tester' };
+const LAYER_ROLE: Record<string, RoleId> = { ui: 'frontend', api: 'backend', baza: 'backend', infra: 'server', deploy: 'deploy', xavfsizlik: 'security', test: 'tester' };
 const clampMin = (v: unknown, def: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(480, Math.max(1, Math.round(n))) : def; };
 const asIdx = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : undefined);
 
@@ -26,6 +27,27 @@ const SIMPLE_RE = /sahifa|page|kalkulyator|calculator|todo|landing/i;
 const SERVERY_RE = /backend|api|baza|server|database|\bdb\b|login|auth|ro'yxatdan|akkaunt|to'lov|payment/i;
 /** Oddiy so'rov: qisqa, bir sahifali ilova belgilari bor, backend so'zlari yo'q. */
 export function isSimpleRequest(request?: string): boolean { return !!request && request.length < 400 && SIMPLE_RE.test(request) && !SERVERY_RE.test(request); }
+
+const strs = (v: unknown, max: number): string[] => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 60)).slice(0, max);
+const KINDS = { frontend: ['React + Vite', ['Vue + Vite', 'Svelte', 'Next.js']], backend: ['Node.js + Fastify', ['Express', 'NestJS', 'Go']], database: ['PostgreSQL', ['SQLite', 'MySQL', 'MongoDB']] } as const;
+/** Arxitektor `stack` maydonini tozalaydi; yo'q yoki noto'g'ri bo'lsa, so'rov va jamoadan oqilona standart tanlaydi. */
+export function normalizeStack(raw: unknown, team: TeamConfig, request?: string): PlanStack {
+  const r: any = raw && typeof raw === 'object' ? raw : {};
+  const simple = isSimpleRequest(request);
+  const has = (...rs: RoleId[]) => rs.some((x) => (team[x] ?? 0) > 0);
+  const one = (v: any, def: readonly [string, readonly string[]], label?: string): StackChoice => {
+    const choice = typeof v?.choice === 'string' && v.choice.trim() ? v.choice.trim().slice(0, 60) : typeof v === 'string' && v.trim() ? v.trim().slice(0, 60) : def[0];
+    const alts = [...strs(v?.alternatives, 4), ...def[1]].filter((a, i, arr) => a.toLowerCase() !== choice.toLowerCase() && arr.findIndex((x) => x.toLowerCase() === a.toLowerCase()) === i).slice(0, 4);
+    return { ...(label ? { label } : {}), choice, why: typeof v?.why === 'string' ? v.why.trim().slice(0, 160) : undefined, alternatives: alts };
+  };
+  const out: PlanStack = {};
+  if (r.frontend || has('frontend', 'designer', 'mobile')) out.frontend = one(r.frontend, KINDS.frontend);
+  if (r.backend || (has('backend') && !simple)) out.backend = one(r.backend, KINDS.backend);
+  if (r.database || (out.backend && !simple)) out.database = one(r.database, /sqlite/i.test(request ?? '') ? (['SQLite', ['PostgreSQL', 'MySQL']] as const) : KINDS.database);
+  const other = (Array.isArray(r.other) ? r.other : []).slice(0, 4).map((o: any) => (o && typeof o === 'object' && typeof o.choice === 'string' && o.choice.trim() ? one(o, ['', []], typeof o.label === 'string' ? o.label.trim().slice(0, 40) : 'Boshqa') : undefined)).filter(Boolean) as StackChoice[];
+  if (other.length) out.other = other;
+  return out;
+}
 
 export function normalizeArchitecture(raw: any, team: TeamConfig, request?: string): NormModule[] {
   const simple = isSimpleRequest(request);
@@ -137,6 +159,11 @@ export function architectureMd(name: string, request: string, mods: NormModule[]
 
 /** Arxitektor agentini ishga tushiradi. Muvaffaqiyatda modullar; aks holda undefined (chaqiruvchi fallback qiladi). */
 export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: Plan): Promise<NormModule[] | undefined> {
+  return (await runArchitectureFull(ctx, request, plan))?.mods;
+}
+export interface Revision { text: string; prev: NormModule[]; stack?: PlanStack }
+const summarize = (mods: NormModule[]) => mods.map((m, i) => `${i}. ${m.name} [${m.layer}, ${m.ownerRole}, ${m.estimateMin} daq]: ${m.tasks.map((t) => t.title).join('; ')}`).join('\n');
+export async function runArchitectureFull(ctx: ProjectCtx, request: string, plan?: Plan, revision?: Revision): Promise<{ mods: NormModule[]; stack: PlanStack } | undefined> {
   const agent = ctx.agents.get('architect-1');
   const proj = ctx.project;
   const id = agent?.info.id ?? 'architect-1';
@@ -151,7 +178,7 @@ export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: P
   const comp = Object.entries(team).filter(([r, n]) => !NOT_WORKERS.includes(r as RoleId) && (n ?? 0) > 0).map(([r, n]) => `${r}: ${n}`).join(', ');
   const memory = ctx.saver.compress(await readMemory(proj.path), budgets(proj.saverMode).memory).text;
   const draft = plan?.tasks.length ? `\n\nPM dastlabki vazifalari (faqat maslahat; sizning rejangiz ularni almashtiradi):\n${plan.tasks.map((t) => `- [${t.role}] ${t.title}`).join('\n')}` : '';
-  const prompt = `Foydalanuvchi so'rovi:\n"""${request}"""\n\nJamoa (rol: soni): ${comp}${draft}\n\n=== LOYIHA.md (qarorlar shu yerda) ===\n${memory}\n=== END ===\n\nTo'liq arxitekturani loyihalang va ${ARCH_DOC} faylini yozing. Keyin FAQAT qat'iy JSON qaytaring: {"modules":[{"name","description","layer","ownerRole","estimateMin","dependsOn":[modul indekslari],"tasks":[{"title","role","prompt","estimateMin","dependsOn":[...]}]}]}. Reja hajmini so'rov murakkabligiga moslang, jamoa kattaligiga EMAS: oddiy bir sahifali ilova uchun jami 3-6 vazifa va 2-4 modul; murakkab loyiha uchun ko'pi bilan 8 modul, modulda ≤6 vazifa. So'ralmagan backend/server/xavfsizlik/mobil ishni o'ylab topmang. Rollar faqat jamoadagilardan; baholar AI agent uchun real daqiqalarda (kichik fayl 2-5 daq).`;
+  const prompt = `Foydalanuvchi so'rovi:\n"""${request}"""\n\nJamoa (rol: soni): ${comp}${draft}\n\n=== LOYIHA.md (qarorlar shu yerda) ===\n${memory}\n=== END ===\n\n${revision ? `\n\n=== OLDINGI REJA ===\n${summarize(revision.prev)}\nTexnologiyalar: ${JSON.stringify(revision.stack ?? {})}\n=== FOYDALANUVCHI O'ZGARTIRISH SO'ROVI ===\n${revision.text}\n===\nRejani shu so'rovga ko'ra QAYTA tuzing (${ARCH_DOC} ni yangilang); so'ralmagan qismlarni saqlang.\n` : ''}\nTo'liq arxitekturani loyihalang va ${ARCH_DOC} faylini yozing. Keyin FAQAT qat'iy JSON qaytaring: {"stack":{"frontend":{"choice","why":"1 qator","alternatives":[2-4 ta]},"backend":{...},"database":{...},"other":[{"label","choice","why","alternatives"}]},"modules":[{"name","description","layer","ownerRole","estimateMin","dependsOn":[modul indekslari],"tasks":[{"title","role","prompt","estimateMin","dependsOn":[...]}]}]}. Reja hajmini so'rov murakkabligiga moslang, jamoa kattaligiga EMAS: oddiy bir sahifali ilova uchun jami 3-6 vazifa va 2-4 modul; murakkab loyiha uchun ko'pi bilan 8 modul, modulda ≤6 vazifa. So'ralmagan backend/server/xavfsizlik/mobil ishni o'ylab topmang. Rollar faqat jamoadagilardan; baholar AI agent uchun real daqiqalarda (kichik fayl 2-5 daq).`;
   let text = ''; let ok = true; const usage = { input: 0, output: 0, cacheRead: 0 };
   try {
     for await (const ev of ctx.runner.run({ prompt, cwd: proj.path, model: 'opus', systemPrompt: rolePrompt('architect'), permission: proj.permissionMode, sessionId: agent?.sessionId, role: 'architect', purpose: 'architecture', meta: { team, title: 'Arxitektura', request } })) {
@@ -162,7 +189,8 @@ export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: P
     }
   } catch { ok = false; }
   await ctx.saver.record(ctx, usage);
-  const mods = ok ? normalizeArchitecture(extractJson(text), team, request) : [];
+  const json = ok ? extractJson(text) : undefined;
+  const mods = ok ? normalizeArchitecture(json, team, request) : [];
   if (agent) agent.busy = false;
   if (!mods.length) { set('error', 'Arxitektura tuzilmadi'); setTimeout(() => set('idle'), ctx.delayMs * 2).unref?.(); ctx.feed('Arxitektor', "Arxitektura rejasi o'qilmadi — PM rejasi bilan davom etamiz", ROLES.architect.color); return undefined; }
   const file = join(proj.path, ARCH_DOC);
@@ -171,8 +199,9 @@ export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: P
     set('working', 'ARXITEKTURA.md yozilmoqda');
     await mkdir(dirname(file), { recursive: true }); await writeFile(file, architectureMd(proj.name, request, mods));
   }
+  await writeSxema(proj.path, mods.map((m, i) => ({ id: String(i), name: m.name, layer: m.layer, ownerRole: m.ownerRole, status: 'planned' as const, progress: 0, dependsOn: m.dependsOn.map(String) }))).catch(() => {});
   ctx.progress.doc = ARCH_DOC;
   set('done', 'Arxitektura tayyor!'); setTimeout(() => set('idle'), ctx.delayMs * 2).unref?.();
   ctx.feed('Arxitektor', `Arxitektura tayyor: ${mods.length} modul, ${mods.reduce((a, m) => a + m.tasks.length, 0)} vazifa (${ARCH_DOC})`, ROLES.architect.color);
-  return mods;
+  return { mods, stack: normalizeStack((json as any)?.stack, team, request) };
 }

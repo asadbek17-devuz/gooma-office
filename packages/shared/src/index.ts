@@ -1,3 +1,4 @@
+import type { CloudBridge } from './cloud.js';
 // @gooma/shared — barcha modullar o'rtasidagi umumiy shartnoma (contract).
 // Engine (orchestrator), desktop (Electron) va office (PixiJS sahna) faqat shu tiplar orqali gaplashadi.
 
@@ -14,7 +15,9 @@ export type RoleId =
   | 'security'
   | 'tester'
   | 'secretary' // kotiba
-  | 'saver'; // tejamkor
+  | 'saver' // tejamkor
+  | 'git' // GitHub roboti (sinxronlashni dvigatel boshqaradi, Claude chaqirmaydi)
+  | 'deploy'; // Deploy agenti (tasdiqli chiqarish)
 
 export type ModelTier = 'opus' | 'sonnet' | 'haiku';
 
@@ -24,7 +27,7 @@ export const MODEL_IDS: Record<ModelTier, string> = {
   haiku: 'claude-haiku-5-5',
 };
 
-export type RoomId = 'dev' | 'pm' | 'architecture' | 'reception' | 'server' | 'security' | 'testlab' | 'library';
+export type RoomId = 'dev' | 'pm' | 'architecture' | 'reception' | 'server' | 'security' | 'testlab' | 'library' | 'git';
 
 export interface RoleDef {
   id: RoleId;
@@ -52,6 +55,8 @@ export const ROLES: Record<RoleId, RoleDef> = {
   security: { id: 'security', title: 'Xavfsizlik', short: 'SEC', model: 'opus', room: 'security', color: '#C9A2FF', min: 0, max: 4, defaultCount: 2, description: 'Audit, kalitlar, zaifliklar' },
   tester: { id: 'tester', title: 'Tester', short: 'QA', model: 'sonnet', room: 'testlab', color: '#4FD18B', min: 0, max: 6, defaultCount: 2, description: 'Unit va e2e testlar, buglar' },
   secretary: { id: 'secretary', title: 'Kotiba', short: 'KT', model: 'haiku', room: 'reception', color: '#F2F2F2', min: 0, max: 1, defaultCount: 1, description: 'Hammasini LOYIHA.md ga saqlaydi' },
+  git: { id: 'git', title: 'GitHub', short: 'GIT', model: 'haiku', room: 'git', color: '#9AA7B8', min: 0, max: 1, defaultCount: 0, description: 'Sinxronlaydi: jamoadoshlar o‘zgarishlari va yuborish (limit sarflamaydi)' },
+  deploy: { id: 'deploy', title: 'Deploy', short: 'DEP', model: 'sonnet', room: 'server', color: '#FF7AB6', min: 0, max: 1, defaultCount: 0, description: 'Chiqarishga tayyorlaydi; buyruqni faqat siz tasdiqlasangiz bajariladi' },
   saver: { id: 'saver', title: 'Tejamkor', short: 'TJ', model: 'haiku', room: 'reception', color: '#5EE0D0', min: 0, max: 1, defaultCount: 1, description: 'Limitni tejaydi: prompt siqish, kesh, arzon model' },
 };
 
@@ -107,6 +112,8 @@ export interface Project {
   permissionMode: PermissionMode;
   saverMode: SaverMode;
   reportInterval: ReportInterval;
+  /** Arxitektor rejasi foydalanuvchi tasdig'isiz boshlansin (default: yo'q). */
+  autoApprovePlan?: boolean;
   status: 'running' | 'paused' | 'done';
   createdAt: string;
   lastActiveAt: string;
@@ -151,7 +158,7 @@ export interface ModuleInfo {
 }
 export interface ProjectProgress {
   projectId: string;
-  phase: 'planning' | 'architecture' | 'building' | 'testing' | 'done';
+  phase: 'planning' | 'architecture' | 'awaiting_approval' | 'building' | 'testing' | 'done';
   progress: number; // 0..100 umumiy
   spentMin: number;
   remainingMin: number;
@@ -175,9 +182,13 @@ export type OfficeEvent =
   | { type: 'memory.read'; agentId: string; file: string; pct: number } // LOYIHA.md o'qish jarayoni
   | { type: 'progress'; progress: ProjectProgress } // modullar jadvali, umumiy progress
   | { type: 'pm.options'; projectId: string; choice: PmChoice } // PM variantlar va maslahat beradi
+  | ({ type: 'plan.proposal'; projectId: string } & PlanProposal) // Arxitektor rejasi tasdiqni kutmoqda
+  | { type: 'plan.resolved'; projectId: string; outcome: 'approved' | 'cancelled' | 'revising' }
+  | { type: 'task.removed'; taskId: string } // reja qayta tuzilganda ishga tushmagan vazifa o'chirildi
   | { type: 'error'; message: string }
   | { type: 'sync.status'; status: SyncStatus } // GitHub sinxronlash holati
-  | { type: 'team.state'; state: TeamState }; // jamoa: a'zolar, egalik, boshqalar progressi
+  | { type: 'team.state'; state: TeamState }
+  | { type: 'deploy.result'; ok: boolean; command: string }; // jamoa: a'zolar, egalik, boshqalar progressi
 
 // PM foydalanuvchiga variantlar taklif qiladi (masalan: "To'lov uchun qaysi tizim?")
 export interface PmOption {
@@ -221,15 +232,21 @@ export type EngineCommand =
   | { type: 'project.close'; projectId: string } // ofisni yopish (fon rejimida to'xtatmasdan)
   | { type: 'projects.runAll' } | { type: 'projects.pauseAll' }
   | { type: 'team.update'; projectId: string; team: TeamConfig }
-  | { type: 'settings.update'; projectId: string; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
+  | { type: 'settings.update'; projectId: string; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval; autoApprovePlan?: boolean }
   | { type: 'approval.answer'; requestId: string; approved: boolean }
   | { type: 'pm.choose'; projectId: string; choiceId: string; optionId?: string; custom?: string }
+  | { type: 'plan.approve'; projectId: string; stack?: PlanStack } // reja tasdiqlandi (stack: tahrirlangan tanlovlar)
+  | { type: 'plan.revise'; projectId: string; text: string } // o'zgartirish so'rovi: arxitektor qayta tuzadi
+  | { type: 'plan.cancel'; projectId: string }
   | { type: 'sync.configure'; projectId: string; settings: Partial<SyncSettings> }
   | { type: 'sync.now'; projectId: string }
   | { type: 'sync.push'; projectId: string }
   | { type: 'team.load'; projectId: string }
   | { type: 'team.setOwner'; projectId: string; moduleName: string; github?: string }
-  | { type: 'team.setMembers'; projectId: string; members: TeamMember[] };
+  | { type: 'team.setMembers'; projectId: string; members: TeamMember[] }
+  | { type: 'team.distribute'; projectId: string } // PM ishni bo'lib bersin (taklif jadvali)
+  | { type: 'team.applyOwners'; projectId: string; owners: Record<string, string> }
+  | { type: 'team.taklif'; projectId: string; id: string; accept: boolean };
 
 // Xavfli amal uchun tasdiq so'rovi (engine → UI)
 export interface ApprovalRequest {
@@ -242,6 +259,7 @@ export interface ApprovalRequest {
 // Electron preload orqali renderer'ga beriladigan API
 export interface GoomaBridge {
   github?: GithubBridge; // GitHub jamoa ishi
+  cloud?: CloudBridge; // Bulut vazifalari (GitHub Actions)
   limits?: { refresh(): Promise<void> }; // Claude limitlarini hozir yangilash (Haiku, 1 so'rov)
   admin?: AdminBridge; // Boshqaruv paneli (faqat adminlar)
   users?: UserAuthBridge; // gooma foydalanuvchilari (login/parol, shifrlash)
@@ -252,7 +270,9 @@ export interface GoomaBridge {
   auth: {
     status(): Promise<{ loggedIn: boolean; account?: string }>;
     login(): Promise<{ ok: boolean; error?: string }>;
+    switchAccount?(): Promise<{ ok: boolean; error?: string }>; // boshqa Claude akkauntiga o'tish
   };
+  arch?: { read(projectId: string): Promise<string>; save(req: ArchSaveRequest): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }> }; // arxitektura eksporti (saqlash dialogi bilan)
   os?: { homeDir(): Promise<string>; pickFolder(): Promise<string | null> };
   // Ichki Neovim (faqat Linux). Mock bridge'da yo'q.
   nvim?: {
@@ -433,8 +453,8 @@ export interface AuditEntry {
 
 // ───────────── Jamoa va GitHub sinxronlash ─────────────
 // Repoda: docs/gooma/team.json (a'zolar + modul egalari), docs/gooma/progress/<github>.json (har a'zoning progressi).
-export interface TeamMember { name: string; github: string; email?: string }
-export interface TeamFile { members: TeamMember[]; modules: Record<string, string> } // modul nomi (yoki id) -> egasi github
+export interface TeamMember { name: string; github: string; email?: string; roles?: RoleId[] }
+export interface TeamFile { members: TeamMember[]; modules: Record<string, string>; owner?: string } // modul nomi (yoki id) -> egasi github
 export interface MemberModuleProgress { name: string; status: ModuleStatus; progress: number }
 export interface MemberProgress { github: string; updatedAt: string; progress: number; modules: MemberModuleProgress[] }
 export interface SyncSettings {
@@ -449,7 +469,7 @@ export interface SyncStatus {
   state: 'off' | 'idle' | 'syncing' | 'error' | 'conflict';
   lastSyncAt?: string; ahead: number; behind: number; error?: string;
 }
-export interface TeamState { projectId: string; settings: SyncSettings; status: SyncStatus; team: TeamFile; progresses: MemberProgress[] }
+export interface TeamState { projectId: string; settings: SyncSettings; status: SyncStatus; team: TeamFile; progresses: MemberProgress[]; plan?: PlanView }
 export interface GithubBridge {
   /** git ls-remote bilan tekshiradi (mavjud git/gh kirish ma'lumotlari bilan). */
   verify(url: string): Promise<{ ok: boolean; error?: string; branches?: string[] }>;
@@ -457,4 +477,41 @@ export interface GithubBridge {
   clone(url: string, dest: string, name?: string): Promise<{ ok: boolean; error?: string; projectId?: string }>;
   /** git config / gh orqali mahalliy identifikator. */
   identity(): Promise<TeamMember | null>;
+  /** GitHub foydalanuvchilarini qidirish (gh api search/users). */
+  searchUsers?(q: string): Promise<{ ok: boolean; error?: string; items: GhUserHit[] }>;
+  /** Jamoadoshni collaborator sifatida taklif qilib, team.json ga qo'shadi. */
+  invite?(projectId: string, login: string, roles: RoleId[]): Promise<{ ok: boolean; error?: string }>;
+  /** a'zolar taklif holati: pending / accepted. */
+  inviteStatus?(projectId: string): Promise<{ ok: boolean; error?: string; status: Record<string, InviteState> }>;
+  /** Menga kelgan repo takliflari. */
+  invitations?(): Promise<{ ok: boolean; error?: string; items: RepoInvitation[] }>;
+  acceptInvitation?(id: number, dest?: string): Promise<{ ok: boolean; error?: string; projectId?: string }>;
+  declineInvitation?(id: number): Promise<{ ok: boolean; error?: string }>;
 }
+
+export * from './cloud.js';
+export * from './archdiagram.js';
+
+// ───────────── Umumiy reja (docs/gooma/reja.json), takliflar, taklif/invite ─────────────
+// Loyiha egasining gooma'si reja.json yozadi; jamoadoshlar sinxronda uni mahalliy bazaga import qiladi.
+export const REJA_VERSION = 1;
+export interface RejaTask { key: string; title: string; role: RoleId; status: TaskStatus; prompt?: string; estimateMin?: number; deps?: string[] /* "<modulKey>/<vazifaKey>" */ }
+export interface RejaModule { key: string; name: string; description: string; layer?: string; ownerRole?: RoleId; owner?: string; deps: string[]; status: ModuleStatus; progress: number; estimateMin?: number; tasks: RejaTask[] }
+export interface RejaFile { version: number; updatedAt: string; updatedBy: string; modules: RejaModule[]; resolved?: string[] /* hal qilingan takliflar id */ }
+/** Jamoadosh egasi o'zgartirishni "taklif" sifatida yuboradi: docs/gooma/takliflar/<github>.json */
+export interface Taklif { id: string; from: string; at: string; moduleKey: string; moduleName: string; owner?: string; note?: string }
+export interface TaklifFile { github: string; updatedAt: string; items: Taklif[] }
+/** Hamma ko'radigan bir xil jadval qatori (reja + barcha progress fayllari). */
+export interface MergedRow { key: string; name: string; description: string; owner?: string; progress: number; status: ModuleStatus; tasksTotal: number; tasksDone: number; mine: boolean }
+export interface DistributionRow { key: string; name: string; owner?: string; reason: string }
+export interface PlanView { isOwner: boolean; owner?: string; rows: MergedRow[]; overall: number; takliflar: Taklif[]; proposal?: DistributionRow[]; updatedAt?: string; updatedBy?: string }
+export interface GhUserHit { login: string; name?: string; avatar?: string }
+export type InviteState = 'pending' | 'accepted' | 'unknown';
+export interface RepoInvitation { id: number; repo: string; cloneUrl: string; inviter: string; at: string }
+export interface ArchSaveRequest { kind: 'pdf' | 'png' | 'svg' | 'md' | 'json'; defaultName: string; text?: string; html?: string; base64?: string }
+
+// ───────────── Reja tasdiqlash ─────────────
+export interface StackChoice { label?: string; choice: string; why?: string; alternatives: string[] }
+export interface PlanStack { frontend?: StackChoice; backend?: StackChoice; database?: StackChoice; other?: StackChoice[] }
+export interface PlanProposalModule { name: string; layer: string; ownerRole: RoleId; estimateMin: number; deps: number[] } // deps: 1-asosli modul raqamlari
+export interface PlanProposal { stack: PlanStack; modules: PlanProposalModule[]; totalMin: number; /** false: jamoada faqat egasi tasdiqlaydi */ canApprove: boolean }

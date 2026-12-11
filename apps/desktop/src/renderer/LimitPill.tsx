@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Gauge, RefreshCw } from 'lucide-react';
+import { Gauge, RefreshCw, UserRoundCog } from 'lucide-react';
 import { bridge } from './bridge';
 import type { ClaudeLimits, LimitWindow } from '@gooma/shared';
 
@@ -29,6 +29,24 @@ export function LimitPill({ limits }: { limits: ClaudeLimits | null }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [account, setAccount] = useState<string | undefined>();
+  const [switching, setSwitching] = useState(false);
+  const [switchMsg, setSwitchMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    bridge.auth.status().then((s) => { if (live) { setConnected(s.loggedIn); setAccount(s.account); } }).catch(() => {});
+    return () => { live = false; };
+  }, [open, switching]);
+  const switchAccount = async () => {
+    if (switching || !bridge.auth.switchAccount) return;
+    setSwitching(true); setSwitchMsg('Brauzer ochiladi — yangi Claude akkauntingiz bilan kiring…');
+    try {
+      const r = await bridge.auth.switchAccount();
+      setSwitchMsg(r.ok ? 'Akkaunt almashtirildi' : (r.error ?? 'Almashtirib bo‘lmadi'));
+    } catch (e) { setSwitchMsg(String((e as Error)?.message ?? e)); }
+    finally { setSwitching(false); }
+  };
   useEffect(() => {
     if (!open) return;
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
@@ -69,6 +87,12 @@ export function LimitPill({ limits }: { limits: ClaudeLimits | null }) {
           </> : <div className="tiny muted">{busy ? 'Yuklanmoqda…' : empty}</div>}
           {bridge.limits && <button className="btn" onClick={refresh} disabled={busy}><RefreshCw size={14} className={busy ? 'spin' : undefined} />{busy ? 'Yuklanmoqda…' : 'Yangilash'}</button>}
           <div className="tiny muted">Yangilash juda kam limit sarflaydi (Haiku, 1 so‘rov)</div>
+          <hr style={{ border: 0, borderTop: '1px solid var(--line, #2a2a2e)', margin: '4px 0' }} />
+          <div className="tiny muted">Claude akkaunti: <b>{account ?? (connected === false ? 'ulanmagan' : '…')}</b></div>
+          {bridge.auth.switchAccount && <button className="btn" onClick={switchAccount} disabled={switching}>
+            <UserRoundCog size={14} className={switching ? 'spin' : undefined} />{switching ? 'Kutilmoqda…' : 'Claude akkauntini almashtirish'}
+          </button>}
+          {switchMsg ? <div className="tiny muted">{switchMsg}</div> : <div className="tiny muted">Limit tugasa — boshqa akkauntga o‘ting. Loyihalar joyida qoladi.</div>}
         </div>
       </>}
     </div>

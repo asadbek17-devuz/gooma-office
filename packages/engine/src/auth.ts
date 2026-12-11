@@ -11,6 +11,13 @@ export function authStatus(bin = 'claude', env?: Record<string, string>): Promis
   });
 }
 
+// Claude akkauntidan chiqish (akkauntni almashtirish uchun).
+export function logout(bin = 'claude', env?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    execFile(bin, ['auth', 'logout'], { timeout: 30000, env: { ...process.env, ...env } }, (err) => resolve(err ? { ok: false, error: err.message } : { ok: true }));
+  });
+}
+
 // Brauzerni ochadi (Claude/Gmail akkaunt). Testlarda chaqirilmaydi.
 export function login(bin = 'claude', env?: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
   return new Promise((resolve) => {

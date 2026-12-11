@@ -18,6 +18,7 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
   auth: {
     status: () => ipcRenderer.invoke('gooma:auth.status'),
     login: () => ipcRenderer.invoke('gooma:auth.login'),
+    switchAccount: () => ipcRenderer.invoke('gooma:auth.switch'),
   },
   users: {
     hasUsers: () => ipcRenderer.invoke('gooma:users.hasUsers'),
@@ -51,7 +52,26 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     verify: (url) => ipcRenderer.invoke('gooma:github.verify', url),
     clone: (url, dest, name) => ipcRenderer.invoke('gooma:github.clone', url, dest, name),
     identity: () => ipcRenderer.invoke('gooma:github.identity'),
+    // ── jamoa: qidirish, taklif, kelgan takliflar ──
+    searchUsers: (q) => ipcRenderer.invoke('gooma:github.searchUsers', q),
+    invite: (pid, login, roles) => ipcRenderer.invoke('gooma:github.invite', pid, login, roles),
+    inviteStatus: (pid) => ipcRenderer.invoke('gooma:github.inviteStatus', pid),
+    invitations: () => ipcRenderer.invoke('gooma:github.invitations'),
+    acceptInvitation: (id, dest) => ipcRenderer.invoke('gooma:github.acceptInvitation', id, dest),
+    declineInvitation: (id) => ipcRenderer.invoke('gooma:github.declineInvitation', id),
   },
+  cloud: {
+    info: (p) => ipcRenderer.invoke('gooma:cloud.info', p),
+    createRepo: (p) => ipcRenderer.invoke('gooma:cloud.createRepo', p),
+    installWorkflow: (p, m) => ipcRenderer.invoke('gooma:cloud.installWorkflow', p, m),
+    setSecret: (p, t) => ipcRenderer.invoke('gooma:cloud.setSecret', p, t),
+    tasks: (p) => ipcRenderer.invoke('gooma:cloud.tasks', p),
+    merge: (p, n) => ipcRenderer.invoke('gooma:cloud.merge', p, n),
+    comment: (p, n, t) => ipcRenderer.invoke('gooma:cloud.comment', p, n, t),
+    qr: (t) => ipcRenderer.invoke('gooma:cloud.qr', t),
+    createTask: (p, t, b) => ipcRenderer.invoke('gooma:cloud.createTask', p, t, b),
+  },
+  arch: { save: (r) => ipcRenderer.invoke('gooma:arch.save', r), read: (pid) => ipcRenderer.invoke('gooma:arch.read', pid) },
   os: {
     homeDir: () => ipcRenderer.invoke('gooma:os.homeDir'),
     pickFolder: () => ipcRenderer.invoke('gooma:dialog.pickFolder'),

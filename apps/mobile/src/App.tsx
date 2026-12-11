@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, Send, Monitor, Sparkles, Check, Lock, Settings, X } from 'lucide-react';
 import { createOffice, type OfficeHandle } from '@gooma/office';
-import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PmChoice, type PmReport, type ClaudeLimits, type ProjectProgress } from '@gooma/shared';
+import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PlanProposal, type PmChoice, type PmReport, type ClaudeLimits, type ProjectProgress } from '@gooma/shared';
 import { Capacitor } from '@capacitor/core';
 import { useRemote } from './connection';
 import { Logo } from './Logo';
 import { PairScreen } from './PairScreen';
+import { ArchSheet } from './ArchSheet';
+import { PlanCard } from './PlanCard';
 
 type Feed = { at: string; who: string; text: string; color?: string };
-const PHASE: Record<string, string> = { planning: 'Rejalash', architecture: 'Arxitektura', building: 'Qurilish', testing: 'Test', done: 'Tayyor' };
+const PHASE: Record<string, string> = { planning: 'Rejalash', architecture: 'Arxitektura', awaiting_approval: 'Tasdiq kutilmoqda', building: 'Qurilish', testing: 'Test', done: 'Tayyor' };
 
 export function App() {
   const [pid, setPid] = useState<string | null>(null);
@@ -23,6 +25,9 @@ export function App() {
   const [custom, setCustom] = useState('');
   const [limits, setLimits] = useState<ClaudeLimits | null>(null);
   const [settings, setSettings] = useState(false);
+  const [arch, setArch] = useState(false);
+  const [proposal, setProposal] = useState<PlanProposal | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
   const office = useRef<OfficeHandle | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const pidRef = useRef<string | null>(null);
@@ -35,6 +40,8 @@ export function App() {
       case 'feed': setFeed((f) => [...f.slice(-80), e]); break;
       case 'report': if (!pidRef.current || e.report.projectId === pidRef.current) setReport(e.report); break;
       case 'pm.options': if (!pidRef.current || e.projectId === pidRef.current) setChoice(e.choice); break;
+      case 'plan.proposal': if (!pidRef.current || e.projectId === pidRef.current) { const { type: _t, projectId: _p, ...pr } = e; setProposal(pr); setPlanBusy(false); } break;
+      case 'plan.resolved': if (!pidRef.current || e.projectId === pidRef.current) { if (e.outcome === 'revising') setPlanBusy(true); else { setProposal(null); setPlanBusy(false); } } break;
       case 'progress': if (!pidRef.current || e.progress.projectId === pidRef.current) setProgress(e.progress); break;
       case 'agent.spawned': setAgents((a) => ({ ...a, [e.agent.id]: e.agent })); break;
       case 'agent.removed': setAgents((a) => { const n = { ...a }; delete n[e.agentId]; return n; }); break;
@@ -84,9 +91,10 @@ export function App() {
           </div>
         </div>
       )}
+      {arch && progress && <ArchSheet progress={progress} name={project?.name ?? ''} onClose={() => setArch(false)} />}
       {error && <div className="err">{error}</div>}
       <div className="chips">
-        {projects.map((p) => <button key={p.id} className={p.id === pid ? 'chip on' : 'chip'} onClick={() => { setPid(p.id); setProgress(null); setChoice(null); setReport(null); }}>{p.name}</button>)}
+        {projects.map((p) => <button key={p.id} className={p.id === pid ? 'chip on' : 'chip'} onClick={() => { setPid(p.id); setProgress(null); setChoice(null); setProposal(null); setPlanBusy(false); setReport(null); }}>{p.name}</button>)}
         {pid && <button className="chip ctl" onClick={toggle}>{paused ? <><Play size={14} />Davom</> : <><Pause size={14} />Pauza</>}</button>}
       </div>
 
@@ -97,6 +105,11 @@ export function App() {
           {report.needsFromUser.length > 0 && <><b>Sizdan kerak:</b><ul>{report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
         </section>
       )}
+
+      {proposal && pid && <PlanCard proposal={proposal} busy={planBusy}
+        onApprove={(stack) => send({ type: 'plan.approve', projectId: pid, stack })}
+        onRevise={(t) => send({ type: 'plan.revise', projectId: pid, text: t })}
+        onCancel={() => send({ type: 'plan.cancel', projectId: pid })} />}
 
       {choice && (
         <section className="card">
@@ -120,6 +133,7 @@ export function App() {
           <div className="between"><h3>{PHASE[progress.phase] ?? progress.phase}</h3><b className="pct">{Math.round(progress.progress)}%</b></div>
           <div className="bar"><i style={{ width: `${progress.progress}%` }} /></div>
           <small>Sarflandi {progress.spentMin} daq · Qoldi ~{progress.remainingMin} daq</small>
+          {progress.modules.length > 0 && <button className="chip" style={{ marginTop: 8 }} onClick={() => setArch(true)}>Arxitektura</button>}
           <div className="mods">{progress.modules.map((m) => (
             <div key={m.id} className="mod"><div className="between"><span>{m.name}</span><small>{m.progress}%</small></div><div className="bar thin"><i style={{ width: `${m.progress}%` }} /></div></div>
           ))}</div>

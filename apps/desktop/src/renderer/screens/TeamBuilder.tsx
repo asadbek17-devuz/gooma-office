@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
 import './../teambuilder.css';
+import '../plan.css';
 import { ROLES, defaultTeam } from '@gooma/shared';
 import type { ReportInterval, RoleId, SaverMode, TeamConfig } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
 import { Bot } from '../Bot';
-import { ArrowRight, FolderOpen, Lock, Minus, Plus } from 'lucide-react';
+import { ArrowRight, FolderOpen, GitBranch, Lock, Minus, Plus, Rocket } from 'lucide-react';
 
 const REPORTS: [ReportInterval, string][] = [['15m', 'Har 15 daqiqada'], ['30m', 'Har 30 daqiqada'], ['on_task_done', 'Vazifa tugaganda'], ['end_of_day', 'Kun oxirida']];
 const SAVERS: [SaverMode, string][] = [['saver', 'Tejamkor'], ['balanced', 'Muvozanat'], ['power', 'Kuchli']];
 const SAVER_NOTE: Record<SaverMode, string> = { saver: 'Oddiy ishlar Haiku’da, promptlar siqiladi, 80% da ogohlantiradi.', balanced: 'Muhim ishlar Sonnet/Opus’da, qolgani arzon modelda.', power: 'Hamma agent eng kuchli modelda — limit tez tugaydi.' };
 const PRESETS: { id: string; label: string; team: Partial<Record<RoleId, number>> | null }[] = [
   { id: 'small', label: 'Kichik (6)', team: { pm: 1, architect: 1, frontend: 1, tester: 1, secretary: 1, saver: 1 } },
-  { id: 'mid', label: 'O‘rta (10)', team: { pm: 1, architect: 1, frontend: 2, backend: 1, tester: 1, security: 1, secretary: 1, saver: 1, integration: 1 } },
-  { id: 'full', label: 'To‘liq (17)', team: null },
+  { id: 'mid', label: 'O‘rta (11)', team: { pm: 1, architect: 1, frontend: 2, backend: 1, tester: 1, security: 1, secretary: 1, saver: 1, integration: 1, deploy: 1 } },
+  { id: 'full', label: 'To‘liq (18)', team: null },
 ];
 const presetTeam = (p: (typeof PRESETS)[number]): TeamConfig => {
-  if (!p.team) return defaultTeam();
+  if (!p.team) return { ...defaultTeam(), deploy: 1 };
   const t: TeamConfig = {};
   for (const r of Object.values(ROLES)) t[r.id] = p.team[r.id] ?? 0;
   return t;
@@ -79,7 +80,7 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
             return (
               <div className={'card role' + (n === 0 ? ' off' : '') + (r.locked ? ' locked' : '')} key={r.id} style={{ ['--c' as string]: r.color }}>
                 <div className="rhead">
-                  <div className="who"><Bot color={r.color} size={30} /><b>{r.title}</b></div>
+                  <div className="who">{r.id === 'git' ? <span className="roleic"><GitBranch size={18} /></span> : r.id === 'deploy' ? <span className="roleic"><Rocket size={18} /></span> : <Bot color={r.color} size={30} />}<b>{r.title}</b></div>
                   <span className="chip">{MODEL[r.model]}</span>
                 </div>
                 <div className="desc">{r.description}</div>

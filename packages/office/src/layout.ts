@@ -21,7 +21,7 @@ function topDoor(r: Rect, cx: number): Door {
 const R = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 const dev = R(16, 16, 560, 300), pm = R(592, 16, 220, 190), reception = R(828, 16, 216, 190);
-const server = R(592, 222, 220, 190), security = R(828, 222, 216, 190), testlab = R(16, 332, 360, 272), arch = R(392, 428, 252, 176), library = R(660, 428, 384, 176);
+const server = R(592, 222, 220, 190), security = R(828, 222, 216, 190), testlab = R(16, 332, 360, 272), arch = R(392, 428, 252, 176), gitRoom = R(392, 332, 184, 84), library = R(660, 428, 384, 176);
 
 export const ROOMS: RoomDef[] = [
   { id: 'dev', label: 'Dasturchilar zali', rect: dev, doors: [bottomDoor(dev, 472)] },
@@ -31,6 +31,7 @@ export const ROOMS: RoomDef[] = [
   { id: 'security', label: 'Xavfsizlik', rect: security, doors: [bottomDoor(security, 922)] },
   { id: 'testlab', label: 'Test laboratoriyasi', rect: testlab, doors: [rightDoor(testlab, 492)] },
   { id: 'architecture', label: 'Arxitektura xonasi', rect: arch, doors: [topDoor(arch, 462)] },
+  { id: 'git', label: 'GitHub', rect: gitRoom, doors: [bottomDoor(gitRoom, 540)] },
   { id: 'library', label: 'Kutubxona · MD xonasi', rect: library, dashed: true, doors: [topDoor(library, 922), topDoor(library, 760)] },
 ];
 export const ROOM_BY_ID = Object.fromEntries(ROOMS.map((r) => [r.id, r])) as Record<RoomId, RoomDef>;
@@ -63,6 +64,7 @@ export const DESK_SLOTS: Record<RoomId, DeskSlot[]> = {
   security: slots('security', rowPts([848, 948], 330)),
   testlab: slots('testlab', [...rowPts([40, 150, 260], 430), ...rowPts([40, 150, 260], 520)]),
   architecture: slots('architecture', [[440, 520], [540, 520]]),
+  git: slots('git', [[492, 352]]),
   library: [],
 };
 

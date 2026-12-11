@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { PlanStack, StackChoice } from '@gooma/shared';
 import type { ProjectCtx, AgentState } from './types.js';
 import { rolePrompt } from './roles.js';
 
@@ -48,6 +49,25 @@ export function mergeDecisions(latest: string, secretary: string): string {
   return S ? secretary.replace(qarorlarRe, () => block) : `${secretary.trimEnd()}\n\n${block}`;
 }
 
+export const TECH_HEADING = '## Texnologiyalar (tasdiqlangan)';
+const techRe = /## Texnologiyalar \(tasdiqlangan\)\n[\s\S]*?(?=\n## |$)/;
+export const STACK_LABELS = { frontend: 'Frontend', backend: 'Backend', database: 'Baza' } as const;
+export function stackRows(stack: PlanStack): { label: string; item: StackChoice }[] {
+  return [...(['frontend', 'backend', 'database'] as const).flatMap((k) => (stack[k] ? [{ label: STACK_LABELS[k], item: stack[k]! }] : [])), ...(stack.other ?? []).map((o) => ({ label: o.label || 'Boshqa', item: o }))];
+}
+export const techSection = (stack: PlanStack) => `${TECH_HEADING}\n${stackRows(stack).map((r) => `- ${r.label}: ${r.item.choice}`).join('\n') || '- (belgilanmagan)'}\n`;
+/** LOYIHA.md dagi tasdiqlangan texnologiyalar bo'limini yozadi (bor bo'lsa almashtiradi). */
+export function setTechSection(doc: string, stack: PlanStack): string {
+  const sec = techSection(stack);
+  return techRe.test(doc) ? doc.replace(techRe, () => sec.trimEnd()) : `${doc.trimEnd()}\n\n${sec}`;
+}
+/** Kotiba hujjatni qayta yozganda tasdiqlangan texnologiyalar bo'limi yo'qolmasin. */
+export function keepTech(latest: string, next: string): string {
+  const m = latest.match(techRe);
+  if (!m) return next;
+  return techRe.test(next) ? next.replace(techRe, () => m[0]) : `${next.trimEnd()}\n\n${m[0]}\n`;
+}
+
 export const hasAllSections = (doc: string) => SECTIONS.every((s) => doc.includes(`## ${s}`));
 
 /** Agent "o'qiydi": library'ga boradi, memory.read pct hodisalari; oxirgi o'qilgan joydan davom etadi. Yangi qismni qaytaradi. */
@@ -94,6 +114,6 @@ export async function updateMemory(ctx: ProjectCtx, taskTitle: string, taskOutpu
       ctx.emit({ type: 'agent.status', agentId: sec.info.id, status: 'idle' });
     }
   }
-  await mutateMemory(path, ctx.project.name, (latest) => (produced ? mergeDecisions(latest, produced) : fallback(latest)));
+  await mutateMemory(path, ctx.project.name, (latest) => (produced ? keepTech(latest, mergeDecisions(latest, produced)) : fallback(latest)));
   ctx.feed('Kotiba', 'LOYIHA.md yangilandi', '#F2F2F2');
 }

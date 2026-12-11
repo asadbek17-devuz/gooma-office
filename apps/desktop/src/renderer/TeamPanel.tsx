@@ -1,6 +1,9 @@
 import './team.css';
 import { useEffect, useState } from 'react';
-import { DEFAULT_SYNC, type Project, type SyncSettings, type TeamMember } from '@gooma/shared';
+import { DEFAULT_SYNC, type InviteState, type Project, type RoleId, type SyncSettings, type TeamMember } from '@gooma/shared';
+import './plan.css';
+import { AddMember } from './AddMember';
+import { MEMBER_ROLES } from './memberRoles';
 import { GitBranch, Plus, RefreshCw, Trash2, Upload, X, Check } from 'lucide-react';
 import { bridge } from './bridge';
 import type { OfficeState } from './state';
@@ -18,6 +21,8 @@ export function TeamPanel({ project, state, onClose }: { project: Project; state
   const [members, setMembers] = useState<TeamMember[]>(st?.team.members ?? []);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [inv, setInv] = useState<Record<string, InviteState>>({}); const [invErr, setInvErr] = useState('');
+  const loadInv = () => { if (!bridge.github?.inviteStatus) return; void bridge.github.inviteStatus(pid).then((r) => { setInv(r.status ?? {}); setInvErr(r.ok ? '' : r.error ?? ''); }).catch(() => {}); };
   useEffect(() => { void bridge.send({ type: 'team.load', projectId: pid }); }, [pid]);
   const loaded = !!st;
   useEffect(() => {
@@ -53,6 +58,8 @@ export function TeamPanel({ project, state, onClose }: { project: Project; state
   };
   const saveMembers = (m: TeamMember[]) => { setMembers(m); void bridge.send({ type: 'team.setMembers', projectId: pid, members: m.filter((x) => x.github.trim()) }); };
   const connected = !!s.remoteUrl;
+  const isOwner = st?.plan?.isOwner ?? true;
+  useEffect(() => { if (connected) loadInv(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [connected, st?.team.members.length]);
 
   return (
     <div className="modal" onClick={onClose}>
@@ -94,18 +101,27 @@ export function TeamPanel({ project, state, onClose }: { project: Project; state
         </>}
 
         <h4>A’zolar</h4>
-        {members.map((m, i) => (
-          <div className="mem" key={i}>
-            <input value={m.name} placeholder="Ism" onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} onBlur={() => saveMembers(members)} />
-            <input className="mono" value={m.github} placeholder="github" onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, github: e.target.value } : x)))} onBlur={() => saveMembers(members)} />
-            <input value={m.email ?? ''} placeholder="email (ixtiyoriy)" onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, email: e.target.value || undefined } : x)))} onBlur={() => saveMembers(members)} />
-            <button className="btn" aria-label="O‘chirish" onClick={() => saveMembers(members.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
-          </div>
-        ))}
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn" onClick={() => setMembers([...members, { name: '', github: '' }])}><Plus size={16} />A’zo qo‘shish</button>
+        {!isOwner && <span className="tiny muted">Faqat loyiha egasi ({st?.team.owner}) a’zolarni o‘zgartira oladi.</span>}
+        {members.map((m, i) => {
+          const state = inv[m.github.toLowerCase()];
+          return (
+            <div className="mem2" key={i}>
+              <input value={m.name} placeholder="Ism" disabled={!isOwner} onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} onBlur={() => saveMembers(members)} />
+              <input className="mono" value={m.github} placeholder="github" disabled={!isOwner} onChange={(e) => setMembers(members.map((x, j) => (j === i ? { ...x, github: e.target.value } : x)))} onBlur={() => saveMembers(members)} />
+              <select className="ownsel" aria-label="Rol" disabled={!isOwner} value={m.roles?.[0] ?? ''} onChange={(e) => saveMembers(members.map((x, j) => (j === i ? { ...x, roles: e.target.value ? [e.target.value as RoleId] : undefined } : x)))}>
+                <option value="">Rol yo‘q</option>{MEMBER_ROLES.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+              </select>
+              {state && state !== 'unknown' ? <span className={'invst ' + state}>{state === 'pending' ? 'Kutilmoqda' : 'Qabul qilgan'}</span> : <span />}
+              <button className="btn" aria-label="O‘chirish" disabled={!isOwner} onClick={() => saveMembers(members.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
+            </div>
+          );
+        })}
+        {isOwner && <div className="row" style={{ gap: 8 }}>
           {s.me && !members.some((m) => m.github.toLowerCase() === s.me!.github.toLowerCase()) && <button className="btn" onClick={() => saveMembers([...members, s.me!])}><Check size={16} />O‘zimni qo‘shish</button>}
-        </div>
+          <button className="btn" onClick={() => setMembers([...members, { name: '', github: '' }])}><Plus size={16} />Qo‘lda qo‘shish</button>
+        </div>}
+        {invErr && <span className="tiny muted">Taklif holati: {invErr}</span>}
+        {isOwner && <AddMember projectId={pid} enabled={connected} onDone={() => setTimeout(loadInv, 800)} />}
         <span className="tiny muted">Modul egalari jadvaldagi “Egasi” ustunida tanlanadi. Hammasi docs/gooma/team.json faylida saqlanadi.</span>
       </div>
     </div>

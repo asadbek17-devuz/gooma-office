@@ -7,6 +7,7 @@ import { StepHeader, deriveStatus, STEPS } from './Status';
 import { hhmm, left, tone } from './LimitPill';
 import { syncFoot } from './SyncPill';
 import { fmtMin } from './format';
+import { PlanCard } from './PlanCard';
 
 // ── Slash buyruqlar ──
 const COMMANDS = [
@@ -354,6 +355,13 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
           onPick={(o) => pickOption(it.choice, o)} onOther={startOther} />;
       }
       case 'todo': return <Todo tasks={state.tasks} />;
+      case 'plan': {
+        const cur = state.proposal && state.transcript.filter((t) => t.k === 'plan').at(-1)?.id === it.id;
+        return cur ? <PlanCard proposal={state.proposal!} busy={state.planBusy}
+          onApprove={(stack) => void bridge.send({ type: 'plan.approve', projectId: project.id, stack })}
+          onRevise={(text) => void bridge.send({ type: 'plan.revise', projectId: project.id, text })}
+          onCancel={() => void bridge.send({ type: 'plan.cancel', projectId: project.id })} /> : <div className="hint dim">Reja taklifi ({it.proposal.modules.length} modul) — hal qilindi</div>;
+      }
       case 'report': return <Report r={it.report} />;
       default: return null;
     }

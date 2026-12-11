@@ -6,7 +6,7 @@ import type { RunEvent, RunSpec, Runner } from './claude-runner.js';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const FILES: Partial<Record<RoleId, string[]>> = {
   frontend: ['src/CartPage.tsx', 'src/ProductList.tsx'], backend: ['src/api/orders.ts', 'src/db/schema.sql'],
-  server: ['Dockerfile', '.github/workflows/ci.yml'], designer: ['src/theme.css'], mobile: ['app/Home.tsx'], integration: [],
+  server: ['Dockerfile', '.github/workflows/ci.yml'], designer: ['src/theme.css'], deploy: ['vercel.json'], mobile: ['app/Home.tsx'], integration: [],
 };
 
 function planJson(spec: RunSpec): string {
@@ -28,13 +28,20 @@ function planJson(spec: RunSpec): string {
 }
 
 function architectJson(spec: RunSpec): string {
+  const rev = spec.prompt.match(/FOYDALANUVCHI O'ZGARTIRISH SO'ROVI ===\n([\s\S]*?)\n===/)?.[1]?.trim();
+  const db = /sqlite/i.test(rev ?? '') || /sqlite/i.test(spec.prompt.split('=== LOYIHA.md')[0] ?? '') ? 'SQLite' : 'PostgreSQL';
+  const stack = { frontend: { choice: 'React + Vite', why: 'Tez va keng tarqalgan', alternatives: ['Vue + Vite', 'Svelte'] }, backend: { choice: 'Node.js + Fastify', why: 'Bir til, tez ishga tushadi', alternatives: ['Express', 'NestJS', 'Go'] }, database: { choice: db, why: 'Ishonchli relyatsion baza', alternatives: ['PostgreSQL', 'SQLite', 'MySQL'].filter((x) => x !== db) } };
+  const withRev = (r: string) => { const o = JSON.parse(r.slice(8, -4)); if (rev) o.modules.push({ name: `Qayta ko'rilgan: ${rev.slice(0, 30)}`, description: 'O\u2018zgartirish so\u2018rovi bo\u2018yicha', layer: 'UI', ownerRole: 'frontend', estimateMin: 10, dependsOn: [], tasks: [{ title: `O\u2018zgartirish: ${rev.slice(0, 30)}`, role: 'frontend', estimateMin: 10, dependsOn: [], prompt: 'O\u2018zgartirishni bajaring.' }] }); return '```json\n' + JSON.stringify(o) + '\n```'; };
+  return withRev(architectJson0(spec, stack));
+}
+function architectJson0(spec: RunSpec, stack: any): string {
   if (isSimpleRequest(spec.meta?.request)) {
     const t = (title: string, role: RoleId, estimateMin: number, dependsOn: number[] = []) => ({ title, role, estimateMin, dependsOn, prompt: `${title}. Maqsad, fayllar va qabul mezonlari arxitektura hujjatiga mos.` });
     const modules = [
       { name: 'Hisoblash mantiqi', description: 'Arifmetik amallar', layer: 'UI', ownerRole: 'frontend', estimateMin: 10, dependsOn: [], tasks: [t('Hisoblash funksiyalari' + (spec.prompt.includes('FAIL_TEST') ? ' FAIL_TEST' : ''), 'frontend', 10)] },
       { name: 'Sahifa', description: 'Kalkulyator sahifasi va uslublari', layer: 'UI', ownerRole: 'frontend', estimateMin: 20, dependsOn: [0], tasks: [t('Sahifa va tugmalar', 'frontend', 12), t('Uslublar', 'designer', 8, [0])] },
     ];
-    return '```json\n' + JSON.stringify({ modules }) + '\n```';
+    return '```json\n' + JSON.stringify({ stack: isSimpleRequest(spec.meta?.request) ? { frontend: stack.frontend } : stack, modules }) + '\n```';
   }
   const decisions = (spec.prompt.match(/^- .+ -> .+$/gm) ?? []).join('\n');
   const note = decisions ? `\n\nFoydalanuvchi qarorlari:\n${decisions}` : '';
@@ -47,7 +54,7 @@ function architectJson(spec: RunSpec): string {
     { name: 'Baza sxemasi', description: 'PostgreSQL jadvallari va migratsiyalar', layer: 'Baza', ownerRole: 'backend', estimateMin: 30, dependsOn: [], tasks: [t('Sxema loyihalash', 'backend', 10), t('Migratsiyalar va seed', 'backend', 20, [0])] },
     { name: 'Deploy', description: 'Docker va CI/CD', layer: 'Infra', ownerRole: 'server', estimateMin: 25, dependsOn: [2], tasks: [t('Docker va CI', 'server', 25)] },
   ];
-  return '```json\n' + JSON.stringify({ modules }) + '\n```';
+  return '```json\n' + JSON.stringify({ stack: isSimpleRequest(spec.meta?.request) ? { frontend: stack.frontend } : stack, modules }) + '\n```';
 }
 
 function fakeText(spec: RunSpec): string {
@@ -60,7 +67,7 @@ function fakeText(spec: RunSpec): string {
     const doc = m?.[1] ?? '## Maqsad\n\n## Qarorlar\n\n## Holat\n\n## Keyingi qadam\n';
     return doc.replace('## Holat\n', `## Holat\n- ${spec.meta?.title ?? 'vazifa'} bajarildi (dry-run)\n`);
   }
-  return `Bajarildi: ${spec.meta?.title ?? 'vazifa'}. Fayllar yangilandi, xatolar yo'q.`;
+  return `Bajarildi: ${spec.meta?.title ?? 'vazifa'}. Fayllar yangilandi, xatolar yo'q.${spec.role === 'deploy' && spec.purpose === 'task' ? '\nDEPLOY_COMMAND: vercel deploy --prod' : ''}`;
 }
 
 /** Sinov uchun: har bir run() chaqiruvida claudeEnv shu massivga yoziladi. */

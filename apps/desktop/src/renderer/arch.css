@@ -1,0 +1,25 @@
+.archv { padding: 14px 18px; gap: 12px; z-index: 6; }
+.archv .pghead { gap: 14px; justify-content: flex-start; } .archv .pghead h2 { display: flex; align-items: center; gap: 8px; }
+.aspace { flex: 1; } .amsg { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atabs { display: flex; gap: 4px; background: var(--desk-2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+.atabs button { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--head); padding: 6px 14px; border-radius: 9px; cursor: pointer; }
+.atabs button.on { background: var(--orange); color: #fff; }
+.dlwrap { position: relative; } .dlmenu { position: absolute; right: 0; top: 44px; z-index: 10; background: var(--desk-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px; min-width: 190px; display: flex; flex-direction: column; box-shadow: 0 12px 30px rgba(0,0,0,.5); }
+.dlmenu button { text-align: left; background: transparent; border: 0; color: var(--paper); font: 600 13px var(--body); padding: 9px 12px; border-radius: 8px; cursor: pointer; } .dlmenu button:hover { background: var(--orange-dim); color: var(--orange-2); }
+.abody { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.acanvas { flex: 1; position: relative; overflow: hidden; background: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); cursor: grab; touch-action: none; user-select: none; }
+.acanvas:active { cursor: grabbing; }
+.asvg { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .asvg svg { display: block; }
+.atools { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.atools .sq { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border-radius: 10px; }
+.alegend { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 12px; font-size: 12px; color: var(--muted); background: rgba(20,20,22,.8); padding: 6px 10px; border-radius: 10px; }
+.alegend span { display: flex; align-items: center; gap: 5px; } .alegend i { width: 10px; height: 10px; border-radius: 3px; display: block; }
+.adetail { width: 300px; flex: none; overflow: auto; background: var(--desk-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.adetail .between { display: flex; justify-content: space-between; align-items: center; } .adetail .sq { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; }
+.adetail h4 { margin: 8px 0 2px; font: 700 13px var(--head); }
+.arow { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; } .arow span { color: var(--muted); } .arow b { text-align: right; font-weight: 600; }
+.atask { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; padding: 6px 0; border-top: 1px solid var(--line); } .atask em { font-style: normal; color: var(--orange-2); white-space: nowrap; }
+.adoc { flex: 1; overflow: auto; background: var(--desk-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 20px 28px; }
+.md { max-width: 860px; margin: 0 auto; } .md h1, .md h2, .md h3 { font-family: var(--head); } .md h2 { border-bottom: 1px solid var(--line-2); padding-bottom: 4px; margin-top: 26px; }
+.md table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; } .md th, .md td { border: 1px solid var(--line-2); padding: 6px 10px; text-align: left; } .md th { background: var(--desk); }
+.md code { font-family: var(--mono); font-size: 12.5px; background: var(--desk); padding: 1px 5px; border-radius: 5px; } .md pre { background: var(--ink); padding: 12px; border-radius: 10px; overflow: auto; } .md pre code { background: none; }

@@ -119,3 +119,17 @@ describe('remote devices', () => {
     await s.stop();
   });
 });
+
+describe('plan.* buyruqlari allow-list', () => {
+  it('approve/revise/cancel qabul qilinadi, noto\'g\'ri shakl rad etiladi', async () => {
+    const { validateCommand } = await import('./index');
+    expect(validateCommand({ type: 'plan.approve', projectId: 'p' })).toEqual({ type: 'plan.approve', projectId: 'p' });
+    const a: any = validateCommand({ type: 'plan.approve', projectId: 'p', stack: { database: { choice: 'SQLite', alternatives: ['x'], evil: 1 } } });
+    expect(a.stack.database).toEqual({ choice: 'SQLite', alternatives: [] });
+    expect(validateCommand({ type: 'plan.revise', projectId: 'p', text: 'Admin qo\'sh' })).toEqual({ type: 'plan.revise', projectId: 'p', text: 'Admin qo\'sh' });
+    expect(validateCommand({ type: 'plan.revise', projectId: 'p', text: '  ' })).toBeNull();
+    expect(validateCommand({ type: 'plan.cancel', projectId: 'p' })).toEqual({ type: 'plan.cancel', projectId: 'p' });
+    expect(validateCommand({ type: 'plan.cancel' })).toBeNull();
+    expect(validateCommand({ type: 'plan.approve', projectId: 'p', stack: 'x' })).toBeNull();
+  });
+});

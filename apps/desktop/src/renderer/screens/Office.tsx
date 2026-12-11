@@ -3,17 +3,19 @@ import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
-import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch } from 'lucide-react';
+import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch, Cloud, Network } from 'lucide-react';
 import { Terminal } from '../Terminal';
 import type { OfficeState } from '../state';
 import { NvimPanel } from '../NvimPanel';
 import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
 import { ProgressPanel } from '../ProgressPanel';
+import { ArchView } from '../ArchView';
 import { LimitPill, hhmm } from '../LimitPill';
 import { PHASES, fmtMin } from '../format';
 import { SyncPill } from '../SyncPill';
 import { TeamPanel } from '../TeamPanel';
+import { CloudPanel } from '../CloudPanel';
 
 const SW_KEY = 'gooma.sidebar.w';
 const clampW = (n: number) => Math.min(720, Math.max(360, Math.round(n)));
@@ -42,10 +44,15 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
   const [nvOn, setNvOn] = useState(() => localStorage.getItem('gooma.nvim.enabled') !== '0');
   const [nvOpen, setNvOpen] = useState(false);
   const [cfg, setCfg] = useState(false);
+  const [autoPlan, setAutoPlan] = useState(!!project.autoApprovePlan);
+  useEffect(() => setAutoPlan(!!project.autoApprovePlan), [project.id, project.autoApprovePlan]);
+  const planOwner = state.team?.plan?.isOwner ?? true;
   const [dbLabel, setDbLabel] = useState('');
   useEffect(() => { void bridge.dbInfo?.().then((d) => setDbLabel(d.label), () => {}); }, []);
   const [pgOpen, setPgOpen] = useState(false);
+  const [archOpen, setArchOpen] = useState(false);
   const [ghOpen, setGhOpen] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [side, setSide] = useState(false);
   const [sw, setSw] = useState(() => clampW(Number(localStorage.getItem(SW_KEY)) || 460));
@@ -118,17 +125,20 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
           {state.progress ? <><span>{PHASES.find(([id]) => id === state.progress!.phase)?.[1]}</span><b>{Math.round(state.progress.progress)}%</b>
             <span className="tiny muted">{estimating ? 'baholanmoqda…' : `~${fmtMin(state.progress.remainingMin)} qoldi`}</span></> : <span>Progress</span>}
         </button>
+        <button className={'btn' + (archOpen ? ' on' : '')} title="Arxitektura sxemasi" onClick={() => setArchOpen((v) => !v)}><Network size={16} />Arxitektura</button>
         <SyncPill sync={state.sync} onClick={() => setGhOpen(true)} />
         <button className="btn" onClick={onTogglePause}>{paused ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>
         <button className="btn" onClick={onTeam}><Users size={16} />Jamoa</button>
         <button className="btn" title="Jamoa (GitHub)" onClick={() => setGhOpen(true)}><GitBranch size={16} />GitHub</button>
+        <button className="btn" title="Bulut vazifalari" onClick={() => setCloudOpen(true)}><Cloud size={16} />Bulut</button>
         {nvReady && <button className="btn" title="Shift+F" onClick={() => setNvOpen((v) => !v)}><SquareTerminal size={16} />Nvim</button>}
         {(
           <div className="cfgwrap">
             <button className="btn" aria-label="Sozlamalar" onClick={() => setCfg((v) => !v)}><Settings size={16} /></button>
             {cfg && <div className="cfgpop">
+              <label title={planOwner ? undefined : 'Faqat loyiha egasi o‘zgartira oladi'}><input type="checkbox" checked={autoPlan} disabled={!planOwner} onChange={(e) => { setAutoPlan(e.target.checked); void bridge.send({ type: 'settings.update', projectId: project.id, autoApprovePlan: e.target.checked }); }} /> Rejani avtomatik tasdiqlash</label>
               {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
-              <button className="btn" style={{ marginTop: nvAvail ? 10 : 0 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
+              <button className="btn" style={{ marginTop: 10 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
               {dbLabel && <div className="tiny muted" style={{ marginTop: 10 }}>Baza: {dbLabel}</div>}
             </div>}
           </div>
@@ -142,11 +152,13 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
         const w = limits.fiveHour?.status === 'rejected' ? limits.fiveHour : limits.sevenDay?.status === 'rejected' ? limits.sevenDay : limits.fiveHour ?? limits.sevenDay;
         return <div className="limban" role="alert">Limit tugadi{w ? ` — ${hhmm(w.resetsAt)} da avtomatik davom etadi` : ''}</div>;
       })()}
+      {cloudOpen && <CloudPanel project={project} onClose={() => setCloudOpen(false)} />}
       {ghOpen && <TeamPanel project={project} state={state} onClose={() => setGhOpen(false)} />}
       {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
       <div className="body" style={{ '--sw': sw + 'px' } as React.CSSProperties}>
         <div className="canvas" ref={box}>
-          {pgOpen && <ProgressPanel progress={state.progress} tasks={state.tasks} team={state.team} projectId={project.id} onClose={() => setPgOpen(false)} />}
+          {archOpen && <ArchView projectId={project.id} projectName={project.name} progress={state.progress} tasks={state.tasks} onClose={() => setArchOpen(false)} />}
+          {pgOpen && <ProgressPanel onArch={() => { setPgOpen(false); setArchOpen(true); }} progress={state.progress} tasks={state.tasks} team={state.team} projectId={project.id} proposal={state.proposal} planBusy={state.planBusy} onClose={() => setPgOpen(false)} />}
           {toast && <div className="toast">{toast}</div>}
           {nvOpen && <NvimPanel cwd={project.path} onClose={() => setNvOpen(false)} onExternal={external} />}
         </div>

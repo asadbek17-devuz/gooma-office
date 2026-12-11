@@ -1,14 +1,15 @@
 import { createDb, type Db, type FieldCipher } from '@gooma/db';
-import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits, type TeamMember } from '@gooma/shared';
-import { tmpdir } from 'node:os';
-import { authStatus, login } from './auth.js';
+import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type PlanStack, type PlanProposal, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits, type TeamMember, type CloudBridge, type GithubBridge } from '@gooma/shared';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { authStatus, login, logout } from './auth.js';
 import { createClaudeRunner, type RunSpec, type Runner } from './claude-runner.js';
 import { runAgentChat } from './chat.js';
 import { runTask } from './executor.js';
 import { createFakeRunner } from './fake-runner.js';
 import { Decisions } from './decisions.js';
-import { ensureMemory, mutateMemory, updateMemory } from './memory.js';
-import { buildFromArchitecture, groupIntoModules, runArchitecture } from './architect.js';
+import { ensureMemory, mutateMemory, setTechSection, stackRows, updateMemory } from './memory.js';
+import { buildFromArchitecture, groupIntoModules, runArchitectureFull, type NormModule } from './architect.js';
 import { Limiter } from './limiter.js';
 import { createPlanTasks, planFromPrompt, type Plan } from './pm.js';
 import { Progress } from './progress.js';
@@ -16,20 +17,24 @@ import { Reports } from './reports.js';
 import { Saver, hhmm, limitState } from './saver.js';
 import { Scheduler } from './scheduler.js';
 import { TeamSync } from './sync.js';
+import { Cloud, slugFromRemote, type CloudDeps } from './cloud.js';
 import { cloneRepo, localIdentity, verifyRemote } from './team.js';
 import type { AgentState, ProjectCtx } from './types.js';
 import { ensureRepo } from './worktrees.js';
+import { GhTeam, repoSlug } from './gh-team.js';
 
 /**
  * Eslatma (xavfsizlik): bazadagi maxfiy maydonlar shifrlanadi, LEKIN loyiha papkasidagi fayllar
  * (LOYIHA.md, ARXITEKTURA.md, docs/reports/*.md) ochiq matn bo'lib qoladi — agentlar ularni o'qishi shart.
  */
-export interface EngineOptions { /** Foydalanuvchi id (loyihalar egasi). */ ownerId?: string; /** Maydon shifrlovchi (login'dan keyin @gooma/auth beradi). */ cipher?: FieldCipher; /** Har bir claude jarayoni muhitiga qo'shiladi (masalan CLAUDE_CONFIG_DIR). */ claudeEnv?: Record<string, string>; databaseUrl?: string; claudeBin?: string; onEvent: (e: ScopedEvent) => void; /** Bir vaqtdagi claude jarayonlari soni (barcha loyihalar bo'yicha). Standart: GOOMA_MAX_PARALLEL yoki 6. */ maxParallel?: number; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; /** Foydalanuvchi qarorga javob bermasa, PM tavsiyasi qo'llanadigan muddat (ms). Standart 10 daqiqa; 0 = o'chirilgan. */ choiceTimeoutMs?: number; /** Test/diagnostika: har bir claude ishga tushirilishida chaqiriladi. */ onRun?: (spec: RunSpec) => void; }
+export interface EngineOptions { /** dryRun rejimida reja tasdig'i yoqiladi (default: dryRun'da o'chiq). */ planGate?: boolean; /** Foydalanuvchi id (loyihalar egasi). */ ownerId?: string; /** Maydon shifrlovchi (login'dan keyin @gooma/auth beradi). */ cipher?: FieldCipher; /** Har bir claude jarayoni muhitiga qo'shiladi (masalan CLAUDE_CONFIG_DIR). */ claudeEnv?: Record<string, string>; databaseUrl?: string; claudeBin?: string; onEvent: (e: ScopedEvent) => void; /** Bir vaqtdagi claude jarayonlari soni (barcha loyihalar bo'yicha). Standart: GOOMA_MAX_PARALLEL yoki 6. */ maxParallel?: number; onApproval?: (r: ApprovalRequest) => Promise<boolean>; dryRun?: boolean; /** Foydalanuvchi qarorga javob bermasa, PM tavsiyasi qo'llanadigan muddat (ms). Standart 10 daqiqa; 0 = o'chirilgan. */ choiceTimeoutMs?: number; /** Test/diagnostika: har bir claude ishga tushirilishida chaqiriladi. */ onRun?: (spec: RunSpec) => void; /** Test: gh/git almashtirish (bulut). */ cloudDeps?: CloudDeps; }
 export interface Engine {
   send(cmd: EngineCommand): Promise<void>;
   listProjects(): Promise<Project[]>;
   authStatus(): Promise<{ loggedIn: boolean; account?: string }>;
   login(): Promise<{ ok: boolean; error?: string }>;
+  /** Boshqa Claude akkauntiga o'tish: chiqadi, brauzerda qayta kiradi, limitlarni yangilaydi. */
+  switchAccount(): Promise<{ ok: boolean; error?: string }>;
   liveStatus(): Promise<ProjectLiveStatus[]>;
   /** Claude akkaunt limitlarining oxirgi holati (akkaunt bo'yicha, loyihaga bog'liq emas). */
   limits(): ClaudeLimits | undefined;
@@ -39,11 +44,9 @@ export interface Engine {
   refreshLimits(): Promise<ClaudeLimits | undefined>;
   shutdown(): Promise<void>;
   /** GitHub jamoa ishi: havolani tekshirish, klonlab loyiha yaratish, mahalliy identifikator. */
-  github: {
-    verify(url: string): Promise<{ ok: boolean; error?: string; branches?: string[] }>;
-    clone(url: string, dest: string, name?: string): Promise<{ ok: boolean; error?: string; projectId?: string }>;
-    identity(): Promise<TeamMember | null>;
-  };
+  /** Bulut vazifalari (GitHub Actions + claude-code-action). */
+  cloud: CloudBridge;
+  github: Required<GithubBridge>;
 }
 /** Test va CLI uchun: Engine + idle(). */
 export interface EngineInternal extends Engine { idle(): Promise<void>; db: Db; limiter: Limiter }
@@ -153,8 +156,11 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     await ensureRepo(project.path).catch((e) => ctx.emit({ type: 'error', message: `git: ${e?.message ?? e}` }));
     await ensureMemory(project.path, project.name);
     await reconcileAgents(ctx);
+    ctx.reconcile = () => reconcileAgents(ctx);
     ctx.sync = new TeamSync(ctx);
     await ctx.sync.load().catch((e) => ctx.emit({ type: 'error', message: `Jamoa: ${e?.message ?? e}` }));
+    const saved = (await db.getPendingPlan(projectId).catch(() => undefined)) as Pending | undefined;
+    if (saved && Array.isArray(saved.mods) && saved.stack) { proposePlan(ctx, saved); ctx.feed('PM', 'Tasdiqlanmagan reja tiklandi — tasdiqlang', PM_COLOR); }
     ctx.reports.start();
     return ctx;
   }
@@ -164,7 +170,8 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     ctx.bg.add(p);
   }
 
-  interface PState { pmBusy: boolean; arch: boolean; addenda: string[]; queued: string[]; draining: boolean }
+  interface Pending { request: string; plan: Plan; mods: NormModule[]; stack: PlanStack }
+  interface PState { pmBusy: boolean; arch: boolean; addenda: string[]; queued: string[]; draining: boolean; proposal?: Pending }
   const pstates = new WeakMap<ProjectCtx, PState>();
   const pst = (ctx: ProjectCtx): PState => { let s = pstates.get(ctx); if (!s) { s = { pmBusy: false, arch: false, addenda: [], queued: [], draining: false }; pstates.set(ctx, s); } return s; };
   const STATUS_RE = /boshla(n|d)|qachon|nima bo'?l|holat|tayyormi|qancha qoldi|ishlayapti/i;
@@ -183,6 +190,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
   async function statusText(ctx: ProjectCtx): Promise<string> {
     const st = pst(ctx);
     if (st.pmBusy) return 'PM reja tuzmoqda — ~1 daqiqa';
+    if (st.proposal && !st.arch) return 'Reja tasdiqlanishi kutilmoqda — kartadagi "Tasdiqlash" tugmasini bosing yoki o‘zgartirish yozing';
     if (ctx.decisions.size > 0) return `Hali boshlanmadi: ${ctx.decisions.size} ta savolimga javob kutyapman (o‘ng tomonda). Yoki "boshla" deb yozing — tavsiyamni qo'llayman`;
     if (st.arch || ctx.progress.base === 'architecture') return 'Arxitektor reja tuzmoqda — ~1–2 daqiqa';
     const tasks = await ctx.db.listTasks(ctx.project.id);
@@ -211,6 +219,10 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
 
   async function handlePrompt(ctx: ProjectCtx, text: string): Promise<boolean> {
     const st = pst(ctx);
+    if (st.proposal && !st.arch) {
+      if (text.length < 80 && (/\?\s*$/.test(text) || STATUS_RE.test(text))) { ctx.feed('PM', await statusText(ctx), PM_COLOR); return true; }
+      await revisePlan(ctx, text); return true;
+    }
     const planning = isPlanning(ctx);
     const building = !planning && ctx.progress.base === 'building' && await hasActive(ctx);
     if (!planning && !building) {
@@ -249,6 +261,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
         ctx.feed('PM', tasks.length ? `${tasks.length} ta vazifa yaratildi` : "Vazifa yaratilmadi", PM_COLOR);
         await groupIntoModules(ctx, tasks);
         ctx.progress.setBase('building');
+        await ctx.sync?.afterPlan().catch(() => {});
       }
       for (const q of questions) ctx.feed('PM', `Savol: ${q}`, PM_COLOR);
       ctx.emit({ type: 'agent.status', agentId: pm.info.id, status: questions.length ? 'waiting' : 'idle', bubble: questions[0] });
@@ -268,10 +281,12 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
   }
 
   async function startArchitecture0(ctx: ProjectCtx, request: string, plan: Plan): Promise<void> {
-    const mods = await runArchitecture(ctx, request, plan);
-    if (mods) {
-      const tasks = await buildFromArchitecture(ctx, mods);
+    const res = await runArchitectureFull(ctx, request, plan);
+    if (res) {
+      const tasks = await buildFromArchitecture(ctx, res.mods);
       ctx.feed('PM', `${tasks.length} ta vazifa arxitektor rejasi bo'yicha yaratildi`, '#FF5A1F');
+      if (gateOn(ctx)) { proposePlan(ctx, { request, plan, mods: res.mods, stack: res.stack }); return; }
+      await mutateMemory(ctx.project.path, ctx.project.name, (d) => setTechSection(d, res.stack)).catch(() => {});
     } else {
       const { tasks } = await createPlanTasks(ctx, plan);
       for (const t of tasks) ctx.emit({ type: 'task.created', task: t });
@@ -279,7 +294,99 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
       ctx.feed('PM', `${tasks.length} ta vazifa yaratildi`, '#FF5A1F');
     }
     ctx.progress.setBase('building');
+    await ctx.sync?.afterPlan().catch(() => {});
     ctx.scheduler.kick();
+  }
+
+  // ── Reja tasdiqlash ──
+  const gateOn = (ctx: ProjectCtx) => !ctx.project.autoApprovePlan && !(opts.dryRun && !opts.planGate);
+  const canApprove = (ctx: ProjectCtx) => !ctx.sync?.active || ctx.sync.isOwner;
+  const proposalOf = (ctx: ProjectCtx, p: Pending): PlanProposal => ({
+    stack: p.stack, canApprove: canApprove(ctx),
+    modules: p.mods.map((m) => ({ name: m.name, layer: m.layer, ownerRole: m.ownerRole, estimateMin: m.estimateMin, deps: m.dependsOn.map((d) => d + 1) })),
+    totalMin: p.mods.reduce((a, m) => a + m.estimateMin, 0),
+  });
+  function proposePlan(ctx: ProjectCtx, p: Pending): void {
+    pst(ctx).proposal = p;
+    void db.setPendingPlan(ctx.project.id, p).catch(() => {});
+    ctx.scheduler.gated = true;
+    ctx.progress.setBase('awaiting_approval');
+    ctx.emit({ type: 'plan.proposal', projectId: ctx.project.id, ...proposalOf(ctx, p) });
+    ctx.feed('Arxitektor', canApprove(ctx) ? 'Reja tayyor — tasdiqlang' : 'Reja tayyor — egasi tasdiqlashi kutilmoqda', '#7FB2FF');
+    ctx.emit({ type: 'agent.status', agentId: 'pm-1', status: 'waiting', bubble: 'Reja tayyor — tasdiqlang' });
+    if (ctx.agents.has('architect-1')) { const t = setTimeout(() => ctx.emit({ type: 'agent.status', agentId: 'architect-1', status: 'waiting', bubble: 'Reja tayyor — tasdiqlang' }), ctx.delayMs * 2 + 20); t.unref?.(); }
+  }
+  async function finishApproved(ctx: ProjectCtx, stack: PlanStack): Promise<void> {
+    const st = pst(ctx);
+    await mutateMemory(ctx.project.path, ctx.project.name, (d) => setTechSection(d, stack));
+    st.proposal = undefined; ctx.scheduler.gated = false;
+    await db.setPendingPlan(ctx.project.id, null).catch(() => {});
+    ctx.progress.setBase('building');
+    ctx.emit({ type: 'plan.resolved', projectId: ctx.project.id, outcome: 'approved' });
+    ctx.feed('PM', 'Reja tasdiqlandi — ishga tushmoqda', PM_COLOR);
+    ctx.emit({ type: 'agent.status', agentId: 'pm-1', status: 'idle' });
+    await ctx.sync?.afterPlan().catch(() => {});
+    ctx.scheduler.kick();
+  }
+  const norm = (s?: string) => (s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  function stackDiff(a: PlanStack, b: PlanStack): string[] {
+    const A = stackRows(a), B = stackRows(b); const out: string[] = [];
+    for (const r of B) { const o = A.find((x) => x.label === r.label); if (o && norm(o.item.choice) !== norm(r.item.choice)) out.push(r.label === 'Baza' ? `Bazani ${r.item.choice} ga almashtir` : `${r.label}ni ${r.item.choice} ga almashtir`); }
+    return out;
+  }
+  const mergeStack = (base: PlanStack, edit: PlanStack): PlanStack => {
+    const pick = (b?: PlanStack['frontend'], e?: PlanStack['frontend']) => (b ? { ...b, choice: e?.choice?.trim() || b.choice } : e);
+    return { frontend: pick(base.frontend, edit.frontend), backend: pick(base.backend, edit.backend), database: pick(base.database, edit.database), other: base.other?.map((o, i) => pick(o, edit.other?.[i])!) };
+  };
+  async function approvePlan(ctx: ProjectCtx, edited?: PlanStack): Promise<void> {
+    const st = pst(ctx); const p = st.proposal;
+    if (!p || st.arch) return;
+    if (!canApprove(ctx)) { ctx.emit({ type: 'error', message: 'Faqat loyiha egasi rejani tasdiqlay oladi' }); return; }
+    const stack = edited ? mergeStack(p.stack, edited) : p.stack;
+    const diff = stackDiff(p.stack, stack);
+    if (diff.length) { await revisePlan(ctx, diff.join('. '), stack); return; }
+    await finishApproved(ctx, stack);
+  }
+  async function dropNotStarted(ctx: ProjectCtx): Promise<void> {
+    const tasks = await ctx.db.listTasks(ctx.project.id);
+    const gone = tasks.filter((t) => t.status === 'queued' || t.status === 'blocked');
+    for (const t of gone) { await ctx.db.deleteTask(t.id); ctx.emit({ type: 'task.removed', taskId: t.id }); }
+    const left = new Set(tasks.filter((t) => !gone.includes(t)).map((t) => t.moduleId));
+    const dead = (await ctx.db.listModules(ctx.project.id)).filter((m) => !left.has(m.id)).map((m) => m.id);
+    for (const id of dead) await ctx.db.deleteModule(id);
+    ctx.progress.removeModules(dead);
+  }
+  async function revisePlan(ctx: ProjectCtx, text: string, stack?: PlanStack): Promise<void> {
+    const st = pst(ctx); const p = st.proposal;
+    if (!p || st.arch || !text.trim()) return;
+    if (!canApprove(ctx)) { ctx.emit({ type: 'error', message: 'Faqat loyiha egasi rejani o‘zgartira oladi' }); return; }
+    st.arch = true;
+    ctx.emit({ type: 'plan.resolved', projectId: ctx.project.id, outcome: 'revising' });
+    ctx.feed('Siz', text, '#F2F2F2');
+    ctx.feed('PM', 'O‘zgartirish arxitektorga yuborildi', PM_COLOR);
+    track(ctx, (async () => {
+      try {
+        const res = await runArchitectureFull(ctx, p.request, p.plan, { text, prev: p.mods, stack: stack ?? p.stack });
+        if (!res) { ctx.feed('PM', 'Reja o‘zgartirilmadi — oldingi reja kuchda', PM_COLOR); proposePlan(ctx, p); return; }
+        await dropNotStarted(ctx);
+        const tasks = await buildFromArchitecture(ctx, res.mods);
+        ctx.feed('PM', `Reja yangilandi: ${tasks.length} ta vazifa`, PM_COLOR);
+        const keep = stack ? mergeStack(res.stack, stack) : res.stack;
+        proposePlan(ctx, { ...p, mods: res.mods, stack: keep });
+      } finally { st.arch = false; }
+    })());
+  }
+  async function cancelPlan(ctx: ProjectCtx): Promise<void> {
+    const st = pst(ctx);
+    if (!st.proposal || st.arch) return;
+    if (!canApprove(ctx)) { ctx.emit({ type: 'error', message: 'Faqat loyiha egasi rejani bekor qila oladi' }); return; }
+    await dropNotStarted(ctx);
+    st.proposal = undefined; ctx.scheduler.gated = false;
+    await db.setPendingPlan(ctx.project.id, null).catch(() => {});
+    ctx.progress.setBase('planning');
+    ctx.emit({ type: 'plan.resolved', projectId: ctx.project.id, outcome: 'cancelled' });
+    ctx.feed('PM', 'Reja bekor qilindi — yangi so‘rov yozishingiz mumkin', PM_COLOR);
+    ctx.emit({ type: 'agent.status', agentId: 'pm-1', status: 'idle' });
   }
 
   async function send(cmd: EngineCommand): Promise<void> {
@@ -293,6 +400,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           const ctx = await load(cmd.projectId);
           for (const t of await db.listTasks(cmd.projectId)) ctx.emit({ type: 'task.updated', task: t });
           ctx.emit({ type: 'usage', usage: await db.getUsage(cmd.projectId) });
+          { const pp = pst(ctx).proposal; if (pp && !pst(ctx).arch) ctx.emit({ type: 'plan.proposal', projectId: ctx.project.id, ...proposalOf(ctx, pp) }); }
           await ctx.progress.flush();
           ctx.sync?.emitState(); ctx.sync?.emitStatusNow();
           if (ctx.sync?.active) void ctx.sync.syncNow().catch(() => {});
@@ -329,30 +437,80 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
         case 'project.resume': { const c = await load(cmd.projectId); c.scheduler.paused = false; c.project = (await db.updateProject(cmd.projectId, { status: 'running' })) ?? c.project; c.scheduler.kick(); c.feed('Tizim', 'Loyiha davom etmoqda'); return; }
         case 'team.update': {
           const c = await load(cmd.projectId);
-          const team: TeamConfig = { ...cmd.team, pm: 1 };
+          const team: TeamConfig = { ...cmd.team, pm: 1, ...(c.sync?.active && !cmd.team.git ? { git: 1 } : {}) };
           c.project = (await db.updateProject(cmd.projectId, { team })) ?? c.project;
           await reconcileAgents(c); c.scheduler.kick(); return;
         }
         case 'settings.update': {
           const c = await load(cmd.projectId);
-          c.project = (await db.updateProject(cmd.projectId, { permissionMode: cmd.permissionMode, saverMode: cmd.saverMode, reportInterval: cmd.reportInterval })) ?? c.project;
-          c.reports.start(); return;
+          c.project = (await db.updateProject(cmd.projectId, { permissionMode: cmd.permissionMode, saverMode: cmd.saverMode, reportInterval: cmd.reportInterval, autoApprovePlan: canApprove(c) ? cmd.autoApprovePlan : undefined })) ?? c.project;
+          c.reports.start();
+          if (cmd.autoApprovePlan && canApprove(c) && pst(c).proposal && !pst(c).arch) await approvePlan(c);
+          return;
         }
         case 'pm.choose': { const c = await load(cmd.projectId); await c.decisions.resolve(cmd.choiceId, cmd.optionId, cmd.custom); return; }
+        case 'plan.approve': { const c = await load(cmd.projectId); await approvePlan(c, cmd.stack); return; }
+        case 'plan.revise': { const c = await load(cmd.projectId); await revisePlan(c, cmd.text); return; }
+        case 'plan.cancel': { const c = await load(cmd.projectId); await cancelPlan(c); return; }
         case 'sync.configure': { const c = await load(cmd.projectId); await c.sync!.configure(cmd.settings); return; }
         case 'sync.now': { const c = await load(cmd.projectId); await c.sync!.syncNow(); return; }
         case 'sync.push': { const c = await load(cmd.projectId); await c.sync!.push(); return; }
         case 'team.load': { const c = await load(cmd.projectId); c.sync!.emitState(); c.sync!.emitStatusNow(); return; }
         case 'team.setOwner': { const c = await load(cmd.projectId); await c.sync!.setOwner(cmd.moduleName, cmd.github); return; }
         case 'team.setMembers': { const c = await load(cmd.projectId); await c.sync!.setMembers(cmd.members); return; }
+        case 'team.distribute': { const c = await load(cmd.projectId); await c.sync!.proposeDistribution(); return; }
+        case 'team.applyOwners': { const c = await load(cmd.projectId); await c.sync!.applyOwners(cmd.owners); return; }
+        case 'team.taklif': { const c = await load(cmd.projectId); await c.sync!.answerTaklif(cmd.id, cmd.accept); return; }
         case 'approval.answer': pending.get(cmd.requestId)?.(cmd.approved); return;
       }
     } catch (e: any) { emitScoped((cmd as any).projectId)({ type: 'error', message: String(e?.message ?? e) }); }
   }
 
+  const cloudSvc = new Cloud(opts.cloudDeps);
+  const cloudCtx = async (pid: string) => { const p = await db.getProject(pid); if (!p) throw new Error('Loyiha topilmadi'); const s = await db.getSyncSettings(pid); return { path: p.path, name: p.name, url: s.remoteUrl, repo: slugFromRemote(s.remoteUrl) }; };
+  const noRepo = { ok: false as const, error: 'Avval GitHub repo ulang (1-qadam)' };
+  const cloud: CloudBridge = {
+    async info(pid) { const c = await cloudCtx(pid); return cloudSvc.info(c.path, c.url); },
+    async createRepo(pid) {
+      const c = await cloudCtx(pid); const r = await cloudSvc.createRepo(c.path, c.name);
+      if (r.ok && r.url) await db.setSyncSettings(pid, { remoteUrl: r.url });
+      return r.ok ? { ok: true, repo: r.repo } : { ok: false, error: r.error };
+    },
+    async installWorkflow(pid, model) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.installWorkflow(c.path, c.repo, { model }); },
+    async setSecret(pid, token) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.setSecret(c.repo, token); },
+    async tasks(pid) { const c = await cloudCtx(pid); if (!c.repo) return { ...noRepo, tasks: [] }; return cloudSvc.tasks(c.repo); },
+    async merge(pid, pr) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.merge(c.repo, pr); },
+    async comment(pid, n, text) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.comment(c.repo, n, text); },
+    async createTask(pid, title, body) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.createTask(c.repo, title, body); },
+  };
+  const ghTeam = new GhTeam();
   const github: Engine['github'] = {
     verify: (url) => verifyRemote(url),
     identity: () => localIdentity(),
+    searchUsers: (q) => ghTeam.searchUsers(q),
+    async invite(pid, login, roles) {
+      const c = await load(pid); const url = c.sync!.settings.remoteUrl;
+      if (!c.sync!.isOwner) return { ok: false, error: "Faqat loyiha egasi jamoadosh taklif qila oladi" };
+      const r = await ghTeam.invite(repoSlug(url), login);
+      if (!r.ok) return r;
+      try { await c.sync!.addMember({ name: login.replace(/^@/, ''), github: login.replace(/^@/, ''), roles: roles as RoleId[] }); c.feed('Jamoa', `${login} GitHub'da taklif qilindi (${roles.join(', ') || 'rol belgilanmagan'})`, '#7FB2FF'); return { ok: true }; }
+      catch (e: any) { return { ok: false, error: String(e?.message ?? e) }; }
+    },
+    async inviteStatus(pid) {
+      const c = await load(pid);
+      return ghTeam.inviteStatus(repoSlug(c.sync!.settings.remoteUrl), c.sync!.team.members.map((m) => m.github));
+    },
+    invitations: () => ghTeam.invitations(),
+    declineInvitation: (id) => ghTeam.decline(Number(id)),
+    async acceptInvitation(id, dest) {
+      const list = await ghTeam.invitations();
+      const inv = list.items.find((x) => x.id === Number(id));
+      if (!inv) return { ok: false, error: list.error ?? 'Taklif topilmadi (allaqachon qabul qilingan bo‘lishi mumkin)' };
+      const a = await ghTeam.accept(inv.id);
+      if (!a.ok) return a;
+      const name = inv.repo.split('/').pop()!.replace(/\.git$/, '');
+      return github.clone(inv.cloneUrl, dest?.trim() || join(homedir(), 'gooma-loyihalar', name), name);
+    },
     async clone(url, dest, name) {
       const r = await cloneRepo(url, dest);
       if (!r.ok) return { ok: false, error: r.error };
@@ -366,10 +524,19 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     },
   };
   return {
-    db, send, limiter, github,
+    db, send, limiter, github, cloud,
     listProjects: () => db.listProjects(),
     authStatus: () => authStatus(opts.claudeBin, opts.claudeEnv),
     login: () => login(opts.claudeBin, opts.claudeEnv),
+    async switchAccount() {
+      if (opts.dryRun) return { ok: true };
+      const out = await logout(opts.claudeBin, opts.claudeEnv);
+      if (!out.ok) return out;
+      latestLimits = undefined; lastRefresh = 0;
+      const r = await login(opts.claudeBin, opts.claudeEnv);
+      if (r.ok) void (this as unknown as Engine).refreshLimits().catch(() => {});
+      return r;
+    },
     async idle() {
       const all = () => [...ctxs.values()];
       for (let i = 0; i < 100; i++) {

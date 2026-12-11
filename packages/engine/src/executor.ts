@@ -3,6 +3,7 @@ import { mapRunEvent } from './events.js';
 import { readForAgent } from './memory.js';
 import { rolePrompt } from './roles.js';
 import { budgets } from './saver.js';
+import { proposeDeploy } from './deploy.js';
 import { commitWorktree, currentBranch, ensureWorktree, listAgentBranches, mergeAgentBranch, syncWorktree, WORKTREE_ROLES } from './worktrees.js';
 import type { AgentState, ProjectCtx } from './types.js';
 
@@ -92,6 +93,8 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
       }
     } catch (e: any) { ctx.feed('Tizim', `Commit/merge xatosi: ${String(e?.message ?? e).slice(0, 160)}`, '#FF8A5B'); }
   }
+
+  if (ok && role === 'deploy') await proposeDeploy(ctx, id, output).catch((e) => ctx.feed('Deploy', `Xato: ${String(e?.message ?? e).slice(0, 120)}`, '#FF8A5B'));
 
   agent.info.taskId = undefined;
   set(ok ? 'done' : 'error', ok ? 'Tayyor!' : 'Xatolik');

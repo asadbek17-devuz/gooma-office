@@ -12,3 +12,19 @@
 .syncpill .spin { animation: spin 1s linear infinite; }
 .ownsel { background: var(--ink); color: inherit; border: 1px solid var(--line, #333); border-radius: 8px; padding: 3px 6px; font: inherit; max-width: 140px; }
 .otherprog { display: block; font-size: 11px; color: #7FB2FF; margin-top: 2px; }
+
+/* Bulut paneli */
+.cpanel { width: 680px; }
+.cpanel .stepbox { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cpanel .stephead { display: flex; align-items: center; gap: 10px; font: 600 14px var(--head); }
+.cpanel .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); border: 1px solid var(--line); color: var(--muted); flex: none; }
+.cpanel .dot.ok { background: #4FD18B; border-color: #4FD18B; color: #0B0B0C; }
+.cpanel .dot.bad { background: var(--orange); border-color: var(--orange); color: #fff; }
+.cpanel .code { background: var(--ink); border-radius: 8px; padding: 8px 10px; font: 13px ui-monospace, monospace; display: flex; justify-content: space-between; align-items: center; gap: 8px; user-select: all; }
+.cpanel ol.help, .cpanel ul.help { list-style: decimal; padding-left: 28px; }
+.cpanel .task { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cpanel .chipst { font: 600 12px var(--head); padding: 3px 10px; border-radius: 99px; background: var(--ink); border: 1px solid var(--line); white-space: nowrap; }
+.cpanel .chipst.running { color: var(--orange-2); border-color: var(--orange); } .cpanel .chipst.ready, .cpanel .chipst.merged { color: #4FD18B; border-color: #4FD18B; } .cpanel .chipst.error { color: #ff6b6b; border-color: #ff6b6b; }
+.cpanel .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.cpanel .acts .btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
+.cpanel textarea { min-height: 60px; }

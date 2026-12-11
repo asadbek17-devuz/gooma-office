@@ -8,3 +8,7 @@ export async function createEngine(opts: EngineOptions): Promise<Engine> {
 }
 export { TeamSync } from './sync.js';
 export { readTeam, writeTeam, readProgresses, writeProgress, localIdentity, verifyRemote, cloneRepo } from './team.js';
+export { Cloud, buildWorkflow, writeWorkflow, workflowPath, slugFromRemote } from './cloud.js';
+export { readReja, writeReja, importReja, mergeTable, distribute, slugKey } from './reja.js';
+export { GhTeam, setGhRunner } from './gh-team.js';
+export { checkDeployCommand, proposeDeploy, setDeployExec } from './deploy.js';

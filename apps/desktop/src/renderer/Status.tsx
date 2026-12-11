@@ -18,10 +18,11 @@ export function deriveStatus(pg: ProjectProgress | null, agents: Record<string, 
   else if (!pg) line = ags.length ? 'PM vazifani o‘rganmoqda' : 'Ofis tayyorlanmoqda…';
   else if (phase === 'planning') line = 'PM reja tuzmoqda';
   else if (phase === 'architecture') line = 'Arxitektor reja tuzmoqda';
+  else if (phase === 'awaiting_approval') line = 'Reja tasdiqlanishi kutilmoqda';
   else if (phase === 'done') line = 'Tayyor!';
   else if (phase === 'testing') line = `Testlar o‘tkazilmoqda${total ? ` · ${done}/${total} vazifa` : ''}`;
   else line = `${active} ta agent ishlayapti${total ? ` · ${done}/${total} vazifa` : ''}`;
-  return { line, step, active, waiting: pending > 0, building: phase === 'building' || phase === 'testing' };
+  return { line, step, active, waiting: pending > 0 || phase === 'awaiting_approval', building: phase === 'building' || phase === 'testing' };
 }
 
 /** Yupqa sarlavha: 5 bosqich nuqtasi + faza nomi + foiz. */

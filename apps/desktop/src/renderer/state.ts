@@ -1,4 +1,4 @@
-import type { SyncStatus, TeamState, ClaudeLimits, AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
+import type { SyncStatus, TeamState, ClaudeLimits, AgentInfo, PlanProposal, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
 
 export interface FeedItem { at: string; who: string; text: string; color?: string }
 export type TItem = { id: number; at: number } & (
@@ -8,6 +8,7 @@ export type TItem = { id: number; at: number } & (
   | { k: 'res'; agentId: string; text: string; err?: boolean }
   | { k: 'ask'; choice: PmChoice; answer?: string }
   | { k: 'todo' }
+  | { k: 'plan'; proposal: PlanProposal }
   | { k: 'report'; report: PmReport }
   | { k: 'err'; text: string }
 );
@@ -29,8 +30,12 @@ export interface OfficeState {
   progress: ProjectProgress | null;
   sync: SyncStatus | null;
   team: TeamState | null;
+  /** Tasdiqni kutayotgan arxitektor rejasi */
+  proposal: PlanProposal | null;
+  /** Reja qayta tuzilmoqda */
+  planBusy: boolean;
 }
-export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null, transcript: [], tseq: 1, sync: null, team: null };
+export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null, transcript: [], tseq: 1, sync: null, team: null, proposal: null, planBusy: false };
 
 export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent } | { type: 'choice.done'; id: string; answer?: string };
 
@@ -75,6 +80,9 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
       const a0 = s.agents[e.agentId];
       return a0 ? { ...s, agents: { ...s.agents, [e.agentId]: { ...a0, status: e.status, bubble: e.bubble } } } : s;
     }
+    case 'plan.proposal': { const { type: _t, projectId: _p, ...proposal } = e; return add({ ...s, proposal, planBusy: false }, { k: 'plan', proposal }); }
+    case 'plan.resolved': return { ...s, proposal: e.outcome === 'revising' ? s.proposal : null, planBusy: e.outcome === 'revising' };
+    case 'task.removed': return { ...s, tasks: s.tasks.filter((t) => t.id !== e.taskId) };
     case 'pm.options': return s.choices.some((c) => c.id === e.choice.id) ? s : add({ ...s, choices: [...s.choices, e.choice] }, { k: 'ask', choice: e.choice });
     default: return s;
   }
@@ -96,7 +104,7 @@ export function multiReducer(m: States, a: MultiAction): States {
 export function pidOf(e: ScopedEvent, fallback: string | null): string | null {
   if (e.projectId) return e.projectId;
   if (e.type === 'progress') return e.progress.projectId;
-  if (e.type === 'pm.options') return e.projectId;
+  if (e.type === 'pm.options' || e.type === 'plan.proposal' || e.type === 'plan.resolved') return e.projectId;
   return fallback;
 }
 

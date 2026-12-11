@@ -9,7 +9,7 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import { Channel, authProof, b64, deriveKeys, newSecret, proofEq, secretFrom, toHex, unb64, randomBytes } from './crypto';
-import type { DeviceInfo, EngineCommand, OfficeEvent, Project } from '@gooma/shared';
+import type { DeviceInfo, EngineCommand, PlanStack, OfficeEvent, Project } from '@gooma/shared';
 
 export interface RemoteOptions {
   port?: number;
@@ -62,6 +62,18 @@ export function validateCommand(c: unknown): EngineCommand | null {
       if (c.optionId === undefined && c.custom === undefined) return null;
       return { type: c.type, projectId: c.projectId, choiceId: c.choiceId, optionId: c.optionId as string | undefined, custom: c.custom as string | undefined };
     }
+    case 'plan.cancel': return str(c.projectId, 200) ? { type: c.type, projectId: c.projectId } : null;
+    case 'plan.revise': return str(c.projectId, 200) && str(c.text, 4000) && c.text.trim() ? { type: c.type, projectId: c.projectId, text: c.text } : null;
+    case 'plan.approve': {
+      if (!str(c.projectId, 200)) return null;
+      if (c.stack === undefined) return { type: c.type, projectId: c.projectId };
+      if (!obj(c.stack)) return null;
+      const pick = (v: unknown) => (obj(v) && str(v.choice, 80) && v.choice.trim() ? { choice: v.choice, alternatives: [] as string[] } : undefined);
+      const stack: PlanStack = {};
+      for (const k of ['frontend', 'backend', 'database'] as const) { const x = pick(c.stack[k]); if (x) stack[k] = x; }
+      if (Array.isArray(c.stack.other)) stack.other = c.stack.other.slice(0, 4).flatMap((o) => { const x = pick(o); return x ? [{ ...x, label: obj(o) && str(o.label, 40) ? o.label : undefined }] : []; });
+      return { type: c.type, projectId: c.projectId, stack };
+    }
     default: return null; // project.create, team.update, settings.update — masofadan ruxsat yo'q
   }
 }
@@ -71,7 +83,7 @@ function projectIdOf(e: OfficeEvent): string | null {
     case 'task.created': case 'task.updated': return e.task.projectId;
     case 'report': return e.report.projectId;
     case 'progress': return e.progress.projectId;
-    case 'pm.options': return e.projectId;
+    case 'pm.options': case 'plan.proposal': case 'plan.resolved': return e.projectId;
     default: return null;
   }
 }
@@ -195,3 +207,6 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
     },
   };
 }
+
+/** Ixtiyoriy matnni QR (data URL) ga aylantiradi. */
+export const qrDataUrl = (text: string): Promise<string> => QRCode.toDataURL(text, { margin: 1, width: 240 });

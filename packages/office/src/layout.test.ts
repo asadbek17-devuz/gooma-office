@@ -18,3 +18,14 @@ describe('DeskAllocator', () => {
     expect(a.alloc('library', 'y')).toBeUndefined();
   });
 });
+
+import { ROOM_BY_ID, buildOfficeGrid } from './layout';
+import { findPath } from './pathfinding';
+describe('GitHub xonasi', () => {
+  it('stoli va eshigidan o‘tish mumkin; dev eshigidan yo‘l bor', () => {
+    const g = buildOfficeGrid(); const d = ROOM_BY_ID.git.doors[0]; const seat = DESK_SLOTS.git[0].seat;
+    expect(findPath(g, d.entrance, seat)).not.toBeNull();
+    expect(findPath(g, ROOM_BY_ID.dev.doors[0].entrance, d.entrance)).not.toBeNull();
+    expect(findPath(g, ROOM_BY_ID.git.doors[0].inside, ROOM_BY_ID.server.doors[0].entrance)).not.toBeNull();
+  });
+});

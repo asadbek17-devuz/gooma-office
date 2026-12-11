@@ -11,7 +11,16 @@ const CUR: Record<string, string> = {
 
 /** Demo: onlayn do‘kon uchun soxta progress; har chaqirishda oldinga siljiydi. */
 export function startDemoProgress(emit: (p: ProjectProgress) => void, projectId = 'demo', intervalMs = 3500): () => void {
-  const mods: ModuleInfo[] = [
+  const mods: ModuleInfo[] = projectId === 'crm' ? [
+    mk('db', 'Baza sxemasi', 'PostgreSQL', 'Baza', 'backend', 4, 30, []),
+    mk('auth', 'Avtorizatsiya', 'Login, rollar', 'API', 'backend', 5, 40, ['db']),
+    mk('cl', 'Mijozlar API', 'CRUD', 'API', 'backend', 6, 50, ['db', 'auth']),
+    mk('deal', 'Bitimlar API', 'Voronka', 'API', 'backend', 6, 50, ['db', 'auth']),
+    mk('ui', 'Mijozlar UI', 'Jadval, forma', 'UI', 'frontend', 6, 50, ['cl']),
+    mk('board', 'Bitimlar taxtasi', 'Kanban', 'UI', 'frontend', 5, 45, ['deal']),
+    mk('app', 'Mobil ilova', 'Qo‘ng‘iroqlar ro‘yxati', 'Mobil', 'mobile', 5, 45, ['cl', 'deal']),
+    mk('dep', 'Deploy', 'Docker, CI/CD', 'Infra', 'server', 4, 35, ['ui', 'board', 'app']),
+  ] : [
     mk('cat', 'Mahsulotlar katalogi UI', 'Ro‘yxat, filtr, kartochka', 'UI', 'frontend', 6, 50, ['api']),
     mk('cart', 'Savat', 'Qo‘shish, o‘chirish, jami narx', 'UI', 'frontend', 5, 40, ['cat']),
     mk('pay', 'To‘lov (Click)', 'Click integratsiyasi va webhook', 'API', 'integration', 6, 60, ['cart', 'api']),

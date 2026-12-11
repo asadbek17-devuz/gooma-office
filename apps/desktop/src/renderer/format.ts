@@ -5,5 +5,5 @@ export function fmtMin(m: number): string {
   return r ? `${h} soat ${r} daq` : `${h} soat`;
 }
 export const PHASES = [
-  ['planning', 'Rejalash'], ['architecture', 'Arxitektura'], ['building', 'Qurish'], ['testing', 'Test'], ['done', 'Tayyor'],
+  ['planning', 'Rejalash'], ['architecture', 'Arxitektura'], ['awaiting_approval', 'Tasdiqlash'], ['building', 'Qurish'], ['testing', 'Test'], ['done', 'Tayyor'],
 ] as const;

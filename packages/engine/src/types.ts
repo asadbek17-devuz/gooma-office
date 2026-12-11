@@ -31,4 +31,6 @@ export interface ProjectCtx {
   afterDecisions: (() => void)[];
   /** GitHub jamoa ishi (sinxronlash, egalik). */
   sync?: TeamSync;
+  /** Jamoa tarkibi o'zgarganda agentlarni qayta moslash (git roboti uchun). */
+  reconcile?: () => Promise<void>;
 }

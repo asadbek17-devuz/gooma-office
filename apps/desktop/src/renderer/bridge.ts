@@ -122,9 +122,11 @@ function createMock(): GoomaBridge {
     onEvent(cb) { evs.add(cb); start(); return () => evs.delete(cb); },
     onApproval(_cb: (r: ApprovalRequest) => void) { return () => {}; },
     listProjects: async () => projects.map((p) => ({ ...p })),
+    cloud: createMockCloud(),
     auth: {
       status: async () => ({ loggedIn: false }),
       login: () => new Promise((r) => setTimeout(() => r({ ok: true }), 1500)),
+      switchAccount: () => new Promise((r) => setTimeout(() => r({ ok: true }), 1500)),
     },
   };
 }
@@ -270,3 +272,40 @@ function createMockAdmin(): AdminBridge {
   };
 }
 export const adminApi: AdminBridge | undefined = window.gooma ? window.gooma.admin : createMockAdmin();
+
+/** Brauzer (mock) rejimi uchun bulut demo ma'lumotlari. */
+function createMockCloud(): NonNullable<GoomaBridge['cloud']> {
+  let secret = false, workflow = false; const iso = () => new Date().toISOString();
+  const tasks: import('@gooma/shared').CloudTask[] = [
+    { number: 12, title: 'Kirish sahifasiga "parolni unutdim" qo‘shish', url: '#', status: 'ready', createdAt: iso(), pr: { number: 13, url: '#', merged: false } },
+    { number: 11, title: 'README ni yangilash', url: '#', status: 'running', createdAt: iso() },
+    { number: 10, title: 'Testlar xatosini tuzatish', url: '#', status: 'error', createdAt: iso() },
+  ];
+  const ok = async () => ({ ok: true });
+  return {
+    info: async () => ({ repo: 'demo/loyiha', ghInstalled: true, ghLoggedIn: true, ghUser: 'demo', workflow, secret, model: 'claude-sonnet-5-5' }),
+    createRepo: async () => ({ ok: true, repo: 'demo/loyiha' }),
+    installWorkflow: async () => { workflow = true; return { ok: true, changed: true, pushed: true }; },
+    setSecret: async () => { secret = true; return { ok: true }; },
+    tasks: async () => ({ ok: true, tasks: tasks.map((t) => ({ ...t })) }),
+    merge: async (_p, n) => { const t = tasks.find((x) => x.pr?.number === n); if (t) { t.status = 'merged'; t.pr!.merged = true; } return { ok: true }; },
+    comment: ok,
+    createTask: async (_p, title) => { tasks.unshift({ number: 13 + tasks.length, title, url: '#', status: 'queued', createdAt: iso() }); return { ok: true }; },
+    qr: async () => '',
+  };
+}
+
+// Brauzer (mock) rejimida arxitektura: namunaviy hujjat va fayl yuklab olish.
+if (isMock && !bridge.arch) {
+  const MOCK_MD = '# Onlayn do‘kon — arxitektura\n\n## Umumiy ko‘rinish\nKatalog, savat va Click orqali to‘lov.\n\n## Modullar jadvali\n| Modul | Qatlam | Rol |\n|---|---|---|\n| Baza sxemasi | Baza | Backend |\n| Buyurtmalar API | API | Backend |\n| Mahsulotlar katalogi UI | UI | Frontend |\n\n## Xavflar\n- Interfeys o‘zgarsa, bog‘liq modullar qayta ishlanadi.\n';
+  const dl = (name: string, blob: Blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  bridge.arch = {
+    read: async () => MOCK_MD,
+    save: async (r) => {
+      const ext = r.kind === 'pdf' ? 'html' : r.kind;
+      const blob = r.kind === 'png' ? new Blob([Uint8Array.from(atob(r.base64 ?? ''), (c) => c.charCodeAt(0))], { type: 'image/png' }) : new Blob([r.kind === 'pdf' ? r.html ?? '' : r.text ?? ''], { type: 'text/plain' });
+      dl(`${r.defaultName}.${ext}`, blob);
+      return { ok: true, path: `${r.defaultName}.${ext}` };
+    },
+  };
+}
