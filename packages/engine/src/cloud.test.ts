@@ -16,7 +16,8 @@ describe('bulut workflow', () => {
     expect(y).toContain('secrets.CLAUDE_CODE_OAUTH_TOKEN');
     expect(y).toContain('anthropics/claude-code-action@v1');
     expect(y).toContain('--model claude-sonnet-5-5');
-    expect(y).toContain('timeout-minutes: 120');
+    expect(y).toContain('timeout-minutes: 60');
+    expect(y).toContain('fetch-depth: 1'); expect(y).toContain('--max-turns 30'); expect(y).toContain('--allowedTools'); expect(y).toContain('cache: pnpm'); expect(y).toContain('Qisqa va aniq');
     expect(y).toMatch(/concurrency:\n\s+group: gooma-cloud-\$\{\{ github.event.issue.number \}\}/);
     expect(y).toMatch(/contents: write[\s\S]*pull-requests: write[\s\S]*issues: write/);
     expect(y).toContain('LOYIHA.md'); expect(y).toContain('ARXITEKTURA.md');

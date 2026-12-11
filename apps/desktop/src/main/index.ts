@@ -1,11 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { qrDataUrl, startRemoteServer, type RemoteServer } from '@gooma/remote';
+import { qrDataUrl, startRemoteServer, pickProjectDir, publishUrl, Tunnel, findCloudflared, assetName, checkBinary, type RemoteServer, type CreateRequest, type TeamPreset } from '@gooma/remote';
+import { ROLES, type TeamConfig, type RoleId } from '@gooma/shared';
 import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
 import { createEngine } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
@@ -105,10 +106,11 @@ function loadToken(): string {
   try { const t = JSON.parse(fs.readFileSync(tokenFile(), 'utf8')).token; if (typeof t === 'string' && /^[0-9a-f]{64}$/i.test(t)) return t; } catch { /* yo'q */ }
   return saveToken(randomBytes(32).toString('hex'));
 }
-function readRemoteCfg(): { token?: string; port?: number; enabled?: boolean } {
+type RemoteCfg = { token?: string; port?: number; enabled?: boolean; tunnel?: boolean; keepAwake?: boolean };
+function readRemoteCfg(): RemoteCfg {
   try { return JSON.parse(fs.readFileSync(tokenFile(), 'utf8')) ?? {}; } catch { return {}; }
 }
-function writeRemoteCfg(patch: { token?: string; port?: number; enabled?: boolean }) {
+function writeRemoteCfg(patch: RemoteCfg) {
   fs.mkdirSync(path.dirname(tokenFile()), { recursive: true, mode: 0o700 });
   fs.writeFileSync(tokenFile(), JSON.stringify({ ...readRemoteCfg(), ...patch }), { mode: 0o600 });
 }
@@ -119,16 +121,100 @@ function mobileDir(): string | undefined {
   const cands = [path.join(app.getAppPath(), 'out/mobile'), path.join(dir, '../mobile'), path.resolve(app.getAppPath(), '../mobile/dist'), path.resolve(app.getAppPath(), '../../apps/mobile/dist')];
   return cands.find((c) => fs.existsSync(path.join(c, 'index.html')));
 }
+const APP_URL = 'https://asadbek17-devuz.github.io/gooma-release/app/';
+let appQrCache: [string, string] | null = null;
+async function appQr(t: string) { if (appQrCache?.[0] !== t) appQrCache = [t, await qrDataUrl(`${APP_URL}#t=${t}`)]; return appQrCache[1]; }
 async function remoteStatus() {
   requireUser();
   if (!remote) return { running: false };
-  return { running: true, url: remote.url, pairingUrl: remote.pairingUrl, qrDataUrl: remote.qrDataUrl, clients: remote.clients };
+  const c = readRemoteCfg();
+  return { running: true, url: remote.url, pairingUrl: remote.pairingUrl, qrDataUrl: remote.qrDataUrl, clients: remote.clients,
+    tunnel: tunnel?.state ?? 'off', tunnelUrl: tunnel?.url ?? undefined, tunnelWanted: !!c.tunnel, tunnelBinary: !!cfBin(), tunnelAsset: assetName(), keepAwake: keepAwakeWanted(c), tunnelProgress: dlProgress ?? undefined, appUrl: APP_URL, appPairingUrl: `${APP_URL}#t=${remote.token}`, appQrDataUrl: await appQr(remote.token) };
+}
+
+// ───── Internet orqali ulanish (Cloudflare quick tunnel) va "uxlab qolmasin" ─────
+let tunnel: Tunnel | null = null; let republish: ReturnType<typeof setInterval> | undefined; let blockerId: number | null = null;
+const binDir = () => path.join(app.getPath('userData'), 'bin');
+const cfBin = () => findCloudflared(binDir());
+const keepAwakeWanted = (c: RemoteCfg = readRemoteCfg()) => c.keepAwake ?? !!c.tunnel;
+function applyKeepAwake() {
+  const want = !!remote && keepAwakeWanted();
+  if (want && blockerId === null) blockerId = powerSaveBlocker.start('prevent-app-suspension');
+  else if (!want && blockerId !== null) { powerSaveBlocker.stop(blockerId); blockerId = null; }
+}
+function publishTunnel(u: string | null) { if (u && remote) void publishUrl(remote.token, u); }
+function applyTunnel() {
+  const want = !!remote && !!readRemoteCfg().tunnel;
+  if (!want) { tunnel?.stop(); tunnel = null; clearInterval(republish); return; }
+  if (tunnel) { if (tunnel.state === 'missing') tunnel.start(); return; }
+  tunnel = new Tunnel({ port: () => remote!.port, bin: cfBin, onChange: (s, u) => { if (s === 'on') publishTunnel(u); } });
+  tunnel.start();
+  republish = setInterval(() => publishTunnel(tunnel?.url ?? null), 30 * 60_000);
+}
+let dlProgress: number | null = null; // 0..1 yuklanayotganda
+async function downloadTunnelBinary(): Promise<{ ok: boolean; error?: string }> {
+  // Faqat foydalanuvchi tugmani bosganda. Rasmiy release; hajm > 0, `--version` ishlashi va (mavjud bo'lsa) SHA256 tekshiriladi.
+  const asset = assetName(); if (!asset) return { ok: false, error: 'Bu tizim uchun avtomatik yuklash yo\'q — cloudflared ni qo\'lda o\'rnating.' };
+  if (dlProgress !== null) return { ok: false, error: 'Yuklash davom etmoqda' };
+  const base = 'https://github.com/cloudflare/cloudflared/releases/latest/download';
+  const dest = path.join(binDir(), process.platform === 'win32' ? 'cloudflared.exe' : 'cloudflared'); const tmp = dest + '.part';
+  dlProgress = 0;
+  try {
+    const sums = await fetch(`${base}/${asset}.sha256`).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+    const want = /\b[0-9a-f]{64}\b/i.exec(sums)?.[0]?.toLowerCase();
+    const res = await fetch(`${base}/${asset}`); if (!res.ok || !res.body) throw new Error('Yuklab bo\'lmadi');
+    const total = Number(res.headers.get('content-length')) || 0; const chunks: Buffer[] = []; let got = 0;
+    const reader = res.body.getReader();
+    for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(Buffer.from(value)); got += value.length; if (total) dlProgress = Math.min(0.99, got / total); }
+    if (got <= 0) throw new Error('Bo\'sh fayl yuklandi');
+    const buf = Buffer.concat(chunks);
+    if (want && (await import('node:crypto')).createHash('sha256').update(buf).digest('hex') !== want) return { ok: false, error: 'Checksum mos kelmadi — fayl o\'chirildi.' };
+    fs.mkdirSync(binDir(), { recursive: true });
+    fs.writeFileSync(tmp, buf, { mode: 0o755 });
+    if (!(await checkBinary(tmp))) { fs.rmSync(tmp, { force: true }); return { ok: false, error: 'Yuklangan fayl ishlamadi (--version) — o\'chirildi.' }; }
+    fs.renameSync(tmp, dest);
+    return { ok: true };
+  } catch (e) { fs.rmSync(tmp, { force: true }); return { ok: false, error: String((e as Error).message ?? e) }; }
+  finally { dlProgress = null; }
+}
+
+const PRESET_TEAMS: Record<TeamPreset, Partial<Record<RoleId, number>> | null> = {
+  small: { pm: 1, architect: 1, frontend: 1, tester: 1, secretary: 1, saver: 1 },
+  mid: { pm: 1, architect: 1, frontend: 2, backend: 1, tester: 1, security: 1, secretary: 1, saver: 1, integration: 1, deploy: 1 },
+  full: null,
+};
+function presetTeam(p: TeamPreset): TeamConfig {
+  const pt = PRESET_TEAMS[p]; const t: TeamConfig = {};
+  for (const r of Object.values(ROLES)) t[r.id] = pt ? pt[r.id] ?? 0 : r.defaultCount;
+  if (!pt) t.deploy = 1;
+  return t;
+}
+/** Telefondan yangi loyiha: yo'l faqat shu yerda tanlanadi (<home>/gooma-loyihalar/<slug>). */
+async function createFromPhone(req: CreateRequest) {
+  const eng = await getEngine();
+  const parent = path.join(app.getPath('home'), 'gooma-loyihalar');
+  fs.mkdirSync(parent, { recursive: true });
+  const dir = pickProjectDir(app.getPath('home'), req.name, (p) => fs.existsSync(p));
+  let id: string | undefined;
+  if (req.cloneUrl) {
+    const r = await eng.github.clone(req.cloneUrl, dir, req.name);
+    if (!r.ok || !r.projectId) throw new Error(r.error ?? 'Klonlab bo\'lmadi');
+    id = r.projectId;
+  } else {
+    await eng.send({ type: 'project.create', name: req.name, path: dir, team: presetTeam(req.preset) });
+  }
+  const list = await eng.listProjects();
+  const project = list.find((p) => (id ? p.id === id : p.path === dir));
+  if (!project) throw new Error('Loyiha yaratilmadi');
+  if (req.goal) await eng.send({ type: 'user.prompt', projectId: project.id, text: req.goal });
+  emit('gooma:remote.created', req.name);
+  return { project };
 }
 async function remoteStart() {
   requireUser();
   if (!remote) {
     const base = {
-      token: loadToken(), staticDir: mobileDir(),
+      token: loadToken(), staticDir: mobileDir(), createProject: createFromPhone,
       listProjects: async () => (await getEngine()).listProjects(),
       send: async (cmd: Parameters<Engine['send']>[0]) => { await (await getEngine()).send(cmd); },
     };
@@ -138,9 +224,10 @@ async function remoteStart() {
     const port = Number(new URL(remote.url).port);
     writeRemoteCfg({ enabled: true, ...(port ? { port } : {}) });
   }
+  applyTunnel(); applyKeepAwake();
   return remoteStatus();
 }
-async function remoteStop() { const r = remote; remote = null; await r?.stop().catch(() => {}); }
+async function remoteStop() { const r = remote; remote = null; applyTunnel(); applyKeepAwake(); await r?.stop().catch(() => {}); }
 
 function onApproval(r: ApprovalRequest): Promise<boolean> {
   return new Promise((resolve) => {
@@ -300,6 +387,9 @@ function registerIpc() {
   h('gooma:remote.status', remoteStatus);
   h('gooma:remote.start', remoteStart);
   h('gooma:remote.stop', remoteStop);
+  h('gooma:remote.setTunnel', async (on: boolean) => { writeRemoteCfg({ tunnel: !!on, ...(on && readRemoteCfg().keepAwake === undefined ? { keepAwake: true } : {}) }); applyTunnel(); applyKeepAwake(); return remoteStatus(); });
+  h('gooma:remote.installTunnel', async () => { const r = await downloadTunnelBinary(); if (r.ok) applyTunnel(); return r; });
+  h('gooma:remote.setKeepAwake', async (on: boolean) => { writeRemoteCfg({ keepAwake: !!on }); applyKeepAwake(); return remoteStatus(); });
   h('gooma:remote.rotate', async () => { await remoteStop(); saveToken(randomBytes(32).toString('hex')); return remoteStart(); });
   // ───── GitHub jamoa ishi (git/gh mavjud kirish ma'lumotlari bilan; tokenlar saqlanmaydi) ─────
   h('gooma:github.verify', async (url: string) => (await getEngine()).github.verify(String(url)));

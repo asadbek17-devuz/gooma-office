@@ -21,6 +21,9 @@ export const DEPLOY_DENY = [
 
 const SAFE_MODEL = /^[A-Za-z0-9._:-]{1,80}$/;
 
+/** Bulut agentiga ruxsat etilgan asboblar (faqat kerakli). */
+export const CLOUD_ALLOWED_TOOLS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(git:*)', 'Bash(pnpm:*)', 'Bash(npm:*)', 'Bash(npx:*)', 'Bash(yarn:*)', 'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(mkdir:*)'];
+
 export interface WorkflowOpts { model?: string; defaultBranch?: string }
 
 /** Workflow YAML. Faqat repo egasi ishga tushira oladi (begonalar uchun hech qachon). */
@@ -29,6 +32,7 @@ export function buildWorkflow(opts: WorkflowOpts = {}): string {
   const rules = 'Siz gooma bulut agentisiz. Avval LOYIHA.md va ARXITEKTURA.md fayllarini (agar mavjud bo\'lsa) o\'qing va ularga amal qiling. '
     + 'Vazifani kichik, tekshirilgan o\'zgarishlar bilan bajaring, testlarni ishga tushiring. '
     + 'Deploy, nashr (publish), force-push va infratuzilmani o\'zgartiruvchi buyruqlarni HECH QACHON bajarmang. '
+    + 'Qisqa va aniq bo\'ling: faqat vazifaga tegishli, markazlashgan o\'zgarishlar qiling, aloqasiz fayllarni o\'qib/kezib chiqmang. '
     + 'Javob va izohlarni o\'zbek tilida yozing.';
   return `# gooma bulut vazifalari — gooma tomonidan yaratilgan (gooma uni qayta yozishi mumkin).
 # Faqat repo egasi ishga tushira oladi: issue'ga "${CLOUD_LABEL}" yorlig'i qo'yganda yoki izohda @claude yozganda.
@@ -65,11 +69,23 @@ jobs:
         && github.event.comment.user.login == github.repository_owner
         && github.event.comment.author_association == 'OWNER')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 1
+
+      # Bog'liqliklar keshi (lock fayl bor bo'lsa)
+      - uses: pnpm/action-setup@v4
+        if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+      - uses: actions/setup-node@v4
+        if: \${{ hashFiles('pnpm-lock.yaml') != '' }}
+        with:
+          cache: pnpm
+      - uses: actions/setup-node@v4
+        if: \${{ hashFiles('pnpm-lock.yaml') == '' && hashFiles('package-lock.json') != '' }}
+        with:
+          cache: npm
 
       - uses: anthropics/claude-code-action@v1
         with:
@@ -82,8 +98,9 @@ jobs:
             actions: read
           claude_args: |
             --model ${model}
-            --max-turns 60
+            --max-turns 30
             --append-system-prompt "${rules}"
+            --allowedTools "${CLOUD_ALLOWED_TOOLS.join(',')}"
             --disallowedTools "${DEPLOY_DENY.join(',')}"
 
       # Claude branch'ni yuboradi; PR'ni biz ochamiz, shunda telefondan "Qabul qilish" ishlaydi.

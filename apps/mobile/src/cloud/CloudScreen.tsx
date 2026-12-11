@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Ban, ExternalLink, GitMerge, KeyRound, Lock, Plus, RefreshCw, ScanLine, Settings, Wrench } from 'lucide-react';
+import { ArrowLeft, Ban, ExternalLink, GitMerge, KeyRound, Lock, Monitor, Plus, RefreshCw, ScanLine, Settings, Wrench } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { CLOUD_STATUS_LABEL, parseRepo, type CloudStatus } from '@gooma/shared';
 import { GithubClient, type TaskDetail, type TaskItem } from './api';
 import { decryptSecret, encryptSecret, validPin } from './crypto';
 import { createMockFetch } from './mock';
+import { buildTimeline, pollInterval } from './timeline';
+import { matchProject, useDesktopTargets } from '../desktopStore';
 import { K_REPO, K_VAULT, defaultKV, memoryKV, type KV } from './storage';
 
 const MOCK = typeof location !== 'undefined' && /[?&]mock=cloud/.test(location.search);
@@ -59,7 +61,7 @@ export function CloudScreen() {
   if (!client) return null;
   if (view.k === 'settings') return <SettingsView kv={kv} repo={repo} onBack={() => setView({ k: 'list' })} onLock={lock}
     onSaved={(c, r) => { setClient(c); setRepo(r); setView({ k: 'list' }); }} onForget={async () => { await kv.remove(K_REPO); await kv.remove(K_VAULT); setClient(null); setPhase('setup'); }} />;
-  if (view.k === 'new') return <NewTask client={client} onBack={() => setView({ k: 'list' })} onCreated={(n) => setView({ k: 'detail', n })} />;
+  if (view.k === 'new') return <NewTask client={client} repo={repo} onBack={() => setView({ k: 'list' })} onCreated={(n) => setView({ k: 'detail', n })} />;
   if (view.k === 'detail') return <Detail client={client} n={view.n} onBack={() => setView({ k: 'list' })} />;
   return <List client={client} repo={repo} onOpen={(n) => setView({ k: 'detail', n })} onNew={() => setView({ k: 'new' })} onSettings={() => setView({ k: 'settings' })} />;
 }
@@ -134,20 +136,31 @@ function SettingsView({ kv, repo, onBack, onLock, onSaved, onForget }: { kv: KV;
   );
 }
 
-function usePoll<T>(fn: () => Promise<T>, ms: number): { data: T | null; error: string; loading: boolean; reload: () => void } {
+function usePoll<T>(fn: () => Promise<T>, ms: number | ((d: T | null) => number | null)): { data: T | null; error: string; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | null>(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(true);
   const fnRef = useRef(fn); fnRef.current = fn;
-  const reload = useCallback(() => { setLoading(true); fnRef.current().then((d) => { setData(d); setError(''); }, (e) => setError(msg(e))).finally(() => setLoading(false)); }, []);
+  const msRef = useRef(ms); msRef.current = ms;
+  const dataRef = useRef<T | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reload = useCallback(() => {
+    clearTimeout(timer.current); setLoading(true);
+    fnRef.current().then((d) => { dataRef.current = d; setData(d); setError(''); }, (e) => setError(msg(e))).finally(() => { setLoading(false); schedule(); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  function schedule() {
+    clearTimeout(timer.current);
+    const m = msRef.current; const n = typeof m === 'function' ? m(dataRef.current) : m;
+    if (n !== null && !document.hidden) timer.current = setTimeout(reload, n); // yashirin bo'lsa to'xtaydi; ko'ringanda qayta yonadi
+  }
   useEffect(() => {
-    reload(); const t = setInterval(() => { if (!document.hidden) reload(); }, ms);
-    const vis = () => { if (!document.hidden) reload(); }; document.addEventListener('visibilitychange', vis);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
-  }, [reload, ms]);
+    reload();
+    const vis = () => { if (!document.hidden) reload(); else clearTimeout(timer.current); }; document.addEventListener('visibilitychange', vis);
+    return () => { clearTimeout(timer.current); document.removeEventListener('visibilitychange', vis); };
+  }, [reload]);
   return { data, error, loading, reload };
 }
 
 function List({ client, repo, onOpen, onNew, onSettings }: { client: GithubClient; repo: string; onOpen: (n: number) => void; onNew: () => void; onSettings: () => void }) {
-  const { data, error, loading, reload } = usePoll<TaskItem[]>(() => client.listTasks(), 20000);
+  const { data, error, loading, reload } = usePoll<TaskItem[]>(() => client.listTasks(), (d) => pollInterval(d?.some((t) => t.status === 'queued' || t.status === 'running') ? 'running' : undefined, document.hidden));
   return (
     <div className="cloud stack">
       <div className="between"><div><h2>Vazifalar</h2><small className="dim">{repo}</small></div>
@@ -166,9 +179,15 @@ function List({ client, repo, onOpen, onNew, onSettings }: { client: GithubClien
   );
 }
 
-function NewTask({ client, onBack, onCreated }: { client: GithubClient; onBack: () => void; onCreated: (n: number) => void }) {
+function NewTask({ client, repo, onBack, onCreated }: { client: GithubClient; repo: string; onBack: () => void; onCreated: (n: number) => void }) {
   const [title, setTitle] = useState(''); const [body, setBody] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const targets = useDesktopTargets();
+  const online = targets.filter((t) => t.projects.length > 0);
+  const [pick, setPick] = useState<string>('');
+  const sel = online.map((t) => ({ t, pid: matchProject(repo, t) })).find((x) => `${x.t.cid}|${x.pid}` === pick) ?? online.map((t) => ({ t, pid: matchProject(repo, t) })).find((x) => x.pid);
+  const [sent, setSent] = useState('');
   const go = async () => { setBusy(true); setErr(''); try { onCreated(await client.createTask(title, body)); } catch (e) { setErr(msg(e)); } setBusy(false); };
+  const local = () => { if (!sel?.pid) return; if (sel.t.send(sel.pid, body.trim() ? `${title.trim()}\n\n${body.trim()}` : title.trim())) setSent(`${sel.t.host} kompyuteriga yuborildi. Ofis bo‘limida kuzating.`); else setErr('Kompyuterga yuborib bo‘lmadi.'); };
   return (
     <form className="cloud stack" onSubmit={(e) => { e.preventDefault(); void go(); }}>
       <button type="button" className="btn" onClick={onBack}><ArrowLeft size={20} />Orqaga</button>
@@ -176,15 +195,36 @@ function NewTask({ client, onBack, onCreated }: { client: GithubClient; onBack: 
       <label>Sarlavha<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Masalan: savat sahifasiga jami summa" /></label>
       <label>Tavsif<textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Nima qilinishi kerak? Qanday ko‘rinishda?" /></label>
       {err && <div className="err">{err}</div>}
-      <button className="btn pri" disabled={!title.trim() || busy}>{busy ? 'Yuborilmoqda…' : 'Claudega yuborish'}</button>
+      {sent && <div className="err" style={{ background: '#1b2a1f', color: '#9fe0b4' }}>{sent}</div>}
+      {sel?.pid && <button type="button" className="btn pri" disabled={!title.trim() || busy} onClick={local}><Monitor size={20} />Kompyuterda bajarish (tezroq)</button>}
+      <button className={sel?.pid ? 'btn' : 'btn pri'} disabled={!title.trim() || busy}>{busy ? 'Yuborilmoqda…' : 'Bulutda bajarish (GitHub Actions)'}</button>
     </form>
+  );
+}
+
+function Timeline({ d }: { d: TaskDetail }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 30000); return () => clearInterval(t); }, []);
+  const tl = buildTimeline({ status: d.status, createdAt: d.createdAt, run: d.run, pull: d.pull });
+  return (
+    <section className="card" aria-label="Holat">
+      <ol className="tl" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+        {tl.steps.map((s) => (
+          <li key={s.key} data-state={s.state} style={{ opacity: s.state === 'pending' ? 0.5 : 1, fontWeight: s.state === 'active' ? 700 : 400 }}>
+            {s.state === 'done' ? '✓ ' : s.state === 'active' ? '● ' : s.state === 'error' ? '✕ ' : '○ '}{s.label}
+            {s.url && <> — <a href={s.url} target="_blank" rel="noreferrer">PR #{d.pull?.number}</a></>}
+          </li>
+        ))}
+      </ol>
+      <small className="dim">O‘tgan vaqt: {tl.elapsedMin} daq{tl.estimate ? ` · ${tl.estimate}` : ''}</small>
+    </section>
   );
 }
 
 const RUN_TEXT = (d: TaskDetail) => !d.run ? 'Hali boshlanmagan' : d.run.status !== 'completed' ? (d.run.status === 'in_progress' ? 'Ishlayapti' : 'Navbatda') : d.run.conclusion === 'success' ? 'Muvaffaqiyatli tugadi' : d.run.conclusion === 'cancelled' ? 'Bekor qilingan' : 'Xato bilan tugadi';
 
 function Detail({ client, n, onBack }: { client: GithubClient; n: number; onBack: () => void }) {
-  const { data: d, error, reload } = usePoll<TaskDetail>(() => client.getTask(n), 20000);
+  const { data: d, error, reload } = usePoll<TaskDetail>(() => client.getTask(n), (d) => pollInterval(d?.status, document.hidden));
   const [fix, setFix] = useState(''); const [fixing, setFixing] = useState(false); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const act = async (fn: () => Promise<void>, ok: string) => { setBusy(true); setNote(''); try { await fn(); setNote(ok); reload(); } catch (e) { setNote(msg(e)); } setBusy(false); };
   const open = d && d.status !== 'merged' && d.status !== 'closed';
@@ -195,6 +235,7 @@ function Detail({ client, n, onBack }: { client: GithubClient; n: number; onBack
       {!d && !error && <div className="dim">Yuklanmoqda…</div>}
       {d && <>
         <div className="stack" style={{ gap: 6 }}><div className="row" style={{ alignItems: 'center' }}><Chip s={d.status} /><small className="dim">#{d.number} · {RUN_TEXT(d)}</small></div><h2>{d.title}</h2></div>
+        <Timeline d={d} />
         {d.body && <p className="dim" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{d.body}</p>}
         <section className="card"><h3>Claude izohi</h3>{d.comment ? <pre className="pre">{d.comment}</pre> : <div className="dim" >Claude hali izoh yozmadi.</div>}</section>
         {d.pull && <section className="card"><div className="between"><h3>O‘zgarishlar</h3><span className="file"><i className="add">+{d.additions}</i>&nbsp;<i className="del">-{d.deletions}</i></span></div>

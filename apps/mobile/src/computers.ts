@@ -1,5 +1,5 @@
 // Telefon bir nechta kompyuterni eslab qoladi: har biri {label, host, secret}. Bitta QR — doimiy kirish.
-export type Computer = { id: string; label: string; host: string; secret: string; lastSeen?: number; custom?: boolean };
+export type Computer = { id: string; label: string; host: string; secret: string; lastSeen?: number; custom?: boolean; lastTunnelUrl?: string; manualUrl?: string };
 type St = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const LIST_KEY = 'gooma.computers';
@@ -32,6 +32,10 @@ export function upsert(list: Computer[], p: { id?: string; host: string; secret:
   const next = { ...c, secret: p.secret, lastSeen: p.lastSeen ?? c.lastSeen, label: c.custom ? c.label : p.label || c.label };
   return list.map((x, j) => (j === i ? next : x));
 }
+export const TUNNEL_URL = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+/** Qo'lda kiritilgan tunnel manzilini tekshiradi (faqat trycloudflare https). */
+export const parseTunnelInput = (s: string): string | null => { const m = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(s.trim()); return m && TUNNEL_URL.test(m[0]) ? m[0] : null; };
+export const setTunnelFields = (list: Computer[], id: string, p: { lastTunnelUrl?: string; manualUrl?: string }): Computer[] => list.map((c) => (c.id === id ? { ...c, ...p } : c));
 export const renameComputer = (list: Computer[], id: string, label: string): Computer[] => list.map((c) => (c.id === id && label.trim() ? { ...c, label: label.trim(), custom: true } : c));
 export const removeComputer = (list: Computer[], id: string): Computer[] => list.filter((c) => c.id !== id);
 export const getActive = (st: St) => st.getItem(ACTIVE_KEY);

@@ -9,6 +9,10 @@ import path from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import QRCode from 'qrcode';
 import { Channel, authProof, b64, deriveKeys, newSecret, proofEq, secretFrom, toHex, unb64, randomBytes } from './crypto';
+import { validateCreate, type CreateRequest } from './create';
+export * from './create';
+export * from './discovery';
+export * from './tunnel';
 import type { DeviceInfo, EngineCommand, PlanStack, OfficeEvent, Project } from '@gooma/shared';
 
 export interface RemoteOptions {
@@ -16,6 +20,8 @@ export interface RemoteOptions {
   host?: string;
   listProjects(): Promise<Project[]>;
   send(cmd: EngineCommand): Promise<void>;
+  /** Telefondan yangi loyiha: yo'l faqat kompyuter tomonida tanlanadi. */
+  createProject?(req: CreateRequest): Promise<{ project: Project }>;
   staticDir?: string;
   /** Berilsa shu sir (64 hex belgi) ishlatiladi (persist uchun) */
   token?: string;
@@ -75,7 +81,7 @@ export function validateCommand(c: unknown): EngineCommand | null {
       if (Array.isArray(c.stack.other)) stack.other = c.stack.other.slice(0, 4).flatMap((o) => { const x = pick(o); return x ? [{ ...x, label: obj(o) && str(o.label, 40) ? o.label : undefined }] : []; });
       return { type: c.type, projectId: c.projectId, stack };
     }
-    default: return null; // project.create, team.update, settings.update — masofadan ruxsat yo'q
+    default: return null; // project.create (alohida, xavfsiz yo'l bilan), team.update, settings.update — masofadan ruxsat yo'q
   }
 }
 
@@ -84,9 +90,21 @@ function projectIdOf(e: OfficeEvent): string | null {
     case 'task.created': case 'task.updated': return e.task.projectId;
     case 'report': return e.report.projectId;
     case 'progress': return e.progress.projectId;
-    case 'pm.options': case 'plan.proposal': case 'plan.resolved': return e.projectId;
+    case 'pm.options': case 'plan.proposal': case 'plan.resolved': case 'project.missing': case 'project.removed': return e.projectId;
     default: return null;
   }
+}
+
+/** Brauzer WS Origin tekshiruvi (autentifikatsiya baribir E2E): o'zi, LAN/localhost, trycloudflare va GitHub Pages ilovasi. Origin yo'q (native) — ruxsat. */
+export const PAGES_ORIGIN = 'https://asadbek17-devuz.github.io';
+export function originAllowed(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  let u: URL; try { u = new URL(origin); } catch { return false; }
+  if (origin === PAGES_ORIGIN) return true;
+  if (u.protocol === 'https:' && /^[a-z0-9-]+\.trycloudflare\.com$/.test(u.hostname)) return true;
+  if (u.protocol === 'capacitor:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1') return true;
+  if (host && u.host === host) return true; // o'z sahifasi (LAN IP yoki tunnel)
+  return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u.hostname); // LAN
 }
 
 function lanIp(): string {
@@ -133,6 +151,7 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
   server.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url ?? '/', 'http://x');
     if (u.pathname !== '/ws') { socket.destroy(); return; }
+    if (!originAllowed(req.headers.origin, req.headers.host)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     const ip = req.socket.remoteAddress ?? '?';
     if (blocked(ip)) { socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => {
@@ -167,6 +186,14 @@ export async function startRemoteServer(opts: RemoteOptions): Promise<RemoteServ
         if (!obj(m)) { ws.close(4400, 'bad frame'); return; } // buzilgan / takror / eski kadr
         const reply = (x: unknown) => { if (ws.readyState === 1) ws.send(ch!.seal(x)); };
         if (m.t === 'projects') { reply({ t: 'projects', projects: await opts.listProjects().catch(() => []) }); return; }
+        if (m.t === 'cmd' && obj(m.cmd) && m.cmd.type === 'project.create') {
+          const req = validateCreate(m.cmd);
+          if ('error' in req) { reply({ t: 'error', message: req.error }); return; }
+          if (!opts.createProject) { reply({ t: 'error', message: 'Noto‘g‘ri buyruq' }); return; }
+          try { const r = await opts.createProject(req); reply({ t: 'created', project: r.project }); reply({ t: 'projects', projects: await opts.listProjects().catch(() => []) }); }
+          catch (err) { reply({ t: 'error', message: String((err as Error).message ?? err) }); }
+          return;
+        }
         if (m.t === 'cmd') {
           const cmd = validateCommand(m.cmd);
           if (!cmd) { reply({ t: 'error', message: 'Noto‘g‘ri buyruq' }); return; }

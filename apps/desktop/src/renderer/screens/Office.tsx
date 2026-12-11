@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
+import { ROLES } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
 import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch, Cloud, Network, Trash2 } from 'lucide-react';
+import { taskOfAgent } from '../state';
 import { DeleteConfirm, MissingBar } from '../ProjectDanger';
 import { Terminal } from '../Terminal';
 import type { OfficeState } from '../state';
@@ -38,6 +40,8 @@ interface Props {
 
 export function Office({ project, limits, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone, missing, onDelete, onRelocate }: Props) {
   const [delOpen, setDelOpen] = useState(false);
+  const [tip, setTip] = useState<{ id: string; x: number; y: number } | null>(null);
+  const stRef = useRef(state); stRef.current = state;
   const box = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
   const [recipient, setRecipient] = useState<string | null>(null);
@@ -85,7 +89,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
   useEffect(() => {
     let dead = false;
     let handle: Handle | null = null;
-    let offClick: (() => void) | null = null;
+    let offClick: (() => void) | null = null; let offHover: (() => void) | null = null;
     let ro: ResizeObserver | null = null;
     const el = box.current!;
     createOffice(el, { width: el.clientWidth, height: el.clientHeight }).then((h) => {
@@ -93,12 +97,13 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
       handle = h;
       for (const e of buffer) h.dispatch(e);
       sink.current = (e) => h.dispatch(e);
+      offHover = h.onAgentHover((id, x, y) => setTip(id ? { id, x, y } : null));
       offClick = h.onAgentClick((id) => { setDrawer(id); setRecipient(id); setFocusTick((n) => n + 1); });
       ro = new ResizeObserver(() => h.setSize(el.clientWidth, el.clientHeight));
       ro.observe(el);
     });
     return () => {
-      dead = true; sink.current = null; offClick?.(); ro?.disconnect(); handle?.destroy();
+      dead = true; sink.current = null; offClick?.(); offHover?.(); ro?.disconnect(); handle?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -163,6 +168,9 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
       {missing && <div className="missbar wide"><MissingBar onRelocate={onRelocate} onDelete={() => setDelOpen(true)} /></div>}
       <div className="body" style={{ '--sw': sw + 'px' } as React.CSSProperties}>
         <div className="canvas" ref={box}>
+          {tip && state.agents[tip.id] && <div className="robotip" style={{ left: tip.x + 14, top: tip.y + 14 }}>
+            <b>{state.agents[tip.id].name}</b><div className="muted">{ROLES[state.agents[tip.id].role].title}</div>
+            <div>{taskOfAgent(state.tasks, tip.id)?.title ?? 'Hozir bo‘sh'}</div></div>}
           {archOpen && <ArchView projectId={project.id} projectName={project.name} progress={state.progress} tasks={state.tasks} onClose={() => setArchOpen(false)} />}
           {pgOpen && <ProgressPanel onArch={() => { setPgOpen(false); setArchOpen(true); }} progress={state.progress} tasks={state.tasks} team={state.team} projectId={project.id} proposal={state.proposal} planBusy={state.planBusy} onClose={() => setPgOpen(false)} />}
           {toast && <div className="toast">{toast}</div>}
@@ -189,6 +197,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
         {drawer && (
           <div className="drawer">
             <div className="rhead"><b>{ag?.name ?? drawer}</b><button className="sq" aria-label="Yopish" onClick={() => setDrawer(null)}><X size={18} /></button></div>
+            {ag && <div className="tiny muted">{ROLES[ag.role].title}{taskOfAgent(state.tasks, ag.id) ? ' · ' + taskOfAgent(state.tasks, ag.id)!.title : ''}</div>}
             {ag && <div className="tiny muted">{ag.status}{ag.bubble ? ' · ' + ag.bubble : ''}</div>}
             <div className="log mono">{(state.logs[drawer] ?? []).slice().reverse().map((l, i) => <div key={i}>{l}</div>)}
               {!state.logs[drawer]?.length && <span className="muted">Log hali yo'q</span>}</div>

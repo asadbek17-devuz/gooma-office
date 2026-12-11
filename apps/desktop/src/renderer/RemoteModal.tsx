@@ -59,6 +59,36 @@ export function RemoteModal({ onClose }: { onClose: () => void }) {
             </div>
           </>
         )}
+        {st.running && api?.setTunnel && (
+          <>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!st.tunnelWanted} disabled={busy} onChange={(e) => void run(() => api.setTunnel!(e.target.checked))} /> Internet orqali ulanish
+            </label>
+            {st.tunnelWanted && (
+              <div className="tiny muted" style={{ lineHeight: 1.5 }}>
+                {st.tunnel === 'on' && <>Yoniq: <code>{st.tunnelUrl}</code></>}
+                {st.tunnelProgress !== undefined && <>Yuklanmoqda: {Math.round(st.tunnelProgress * 100)}%<br /></>}
+                {st.tunnel === 'starting' && 'Tunnel ochilmoqda…'}
+                {st.tunnel === 'error' && 'Tunnel uzildi, qayta uriniladi…'}
+                {st.tunnel === 'missing' && (
+                  <>cloudflared topilmadi. {st.tunnelAsset
+                    ? <button className="btn" disabled={busy} onClick={() => void run(async () => { const r = await api.installTunnel!(); if (!r.ok) setErr(r.error ?? 'Xato'); return api.status(); })}>Yuklab olish va yoqish</button>
+                    : 'cloudflared ni qo‘lda o‘rnating.'}</>
+                )}
+              </div>
+            )}
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+              <input type="checkbox" checked={!!st.keepAwake} disabled={busy} onChange={(e) => void run(() => api.setKeepAwake!(e.target.checked))} /> Uxlab qolmasin
+            </label>
+            <div className="tiny muted" style={{ lineHeight: 1.5 }}>
+              Qopqoq yopilganda ham ishlashi uchun tizim sozlamalarida ‘qopqoq yopilganda hech narsa qilmasin’ ni tanlang.
+            </div>
+            <div className="tiny" style={{ lineHeight: 1.5 }}>
+              Uydan tashqarida ishlatish uchun telefonda shu manzilni oching va bosh ekranga qo‘shing: <code>{st.appUrl ?? 'https://asadbek17-devuz.github.io/gooma-release/app/'}</code>
+            </div>
+            {st.appQrDataUrl && <div style={{ display: 'grid', placeItems: 'center' }}><img src={st.appQrDataUrl} alt="Internet uchun QR kod" width={160} height={160} style={{ borderRadius: 12, background: '#fff' }} /></div>}
+          </>
+        )}
         <div className="tiny muted" style={{ lineHeight: 1.5 }}>
           iPhone: havolani Safari’da oching, Ulashish tugmasini bosing va “Bosh ekranga qo‘shish”ni tanlang.<br />
           Uydan tashqarida ishlash uchun Tailscale yoki Cloudflare Tunnel (bepul) ishlating. Kompyuter yoqiq turishi kerak.

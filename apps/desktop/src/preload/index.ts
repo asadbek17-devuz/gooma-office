@@ -90,6 +90,10 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     start: () => ipcRenderer.invoke('gooma:remote.start'),
     stop: () => ipcRenderer.invoke('gooma:remote.stop'),
     rotate: () => ipcRenderer.invoke('gooma:remote.rotate'),
+    setTunnel: (on) => ipcRenderer.invoke('gooma:remote.setTunnel', !!on),
+    installTunnel: () => ipcRenderer.invoke('gooma:remote.installTunnel'),
+    setKeepAwake: (on) => ipcRenderer.invoke('gooma:remote.setKeepAwake', !!on),
+    onCreated: (cb) => sub<string>('gooma:remote.created', cb),
   },
 };
 contextBridge.exposeInMainWorld('gooma', bridge);

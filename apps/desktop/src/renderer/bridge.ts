@@ -11,7 +11,7 @@ const DEMOS = [
   { id: 'crm', name: 'CRM tizimi', every: 4200 },
   { id: 'bot', name: 'Telegram bot', every: 7000 },
 ];
-const TEAM: [RoleId, string][] = [['pm', 'PM'], ['frontend', 'Frontend-1'], ['backend', 'BE-1'], ['tester', 'QA-1']];
+const TEAM: [RoleId, string][] = [['pm', 'PM'], ['frontend', 'Frontend-1'], ['backend', 'Backend-1'], ['tester', 'Tester-1']];
 const ROOMS: RoomId[] = ['dev', 'pm', 'server', 'testlab', 'library'];
 const STATUS: AgentStatus[] = ['working', 'thinking', 'testing', 'reading', 'reviewing'];
 const TOOLS = ['Read(docs/LOYIHA.md)', 'Write(src/ui/display.ts)', 'Bash(npm test)', 'Edit(src/api/cart.ts)', 'Read(src/ui/Button.tsx)', 'Bash(git status)'];

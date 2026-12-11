@@ -3,9 +3,9 @@ import type { SyncStatus, TeamState, ClaudeLimits, AgentInfo, PlanProposal, Offi
 export interface FeedItem { at: string; who: string; text: string; color?: string }
 export type TItem = { id: number; at: number } & (
   | { k: 'user'; text: string; to?: string }
-  | { k: 'say'; who: string; color?: string; text: string }
-  | { k: 'tool'; agentId: string; tool: string; arg: string }
-  | { k: 'res'; agentId: string; text: string; err?: boolean }
+  | { k: 'say'; who: string; color?: string; text: string; task?: string }
+  | { k: 'tool'; agentId: string; tool: string; arg: string; task?: string }
+  | { k: 'res'; agentId: string; text: string; err?: boolean; task?: string }
   | { k: 'ask'; choice: PmChoice; answer?: string }
   | { k: 'todo' }
   | { k: 'plan'; proposal: PlanProposal }
@@ -13,6 +13,8 @@ export type TItem = { id: number; at: number } & (
   | { k: 'err'; text: string }
 );
 type NewItem = TItem extends infer T ? (T extends TItem ? Omit<T, 'id' | 'at'> : never) : never;
+/** Agent hozir bajarayotgan vazifa. */
+export const taskOfAgent = (tasks: Task[], agentId: string): Task | undefined => tasks.find((t) => t.assigneeId === agentId && t.status === 'in_progress');
 const TOOL_RE = /^([A-Z][A-Za-z]+)\((.*)\)$/s;
 const add = (s: OfficeState, it: NewItem, at = Date.now()): OfficeState =>
   ({ ...s, tseq: s.tseq + 1, transcript: [...s.transcript, { ...it, id: s.tseq, at } as TItem].slice(-400) });
@@ -64,15 +66,16 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
       const n = { ...s, feed: [{ at: e.at, who: e.who, text: e.text, color: e.color }, ...s.feed].slice(0, 50) };
       const dm = e.who === 'Siz' ? /^Siz → (.+?): ([\s\S]*)$/.exec(e.text) : null;
       if (dm) return add(n, { k: 'user', text: dm[2], to: dm[1] });
-      return e.who === 'Siz' ? add(n, { k: 'user', text: e.text }) : add(n, { k: 'say', who: e.who, color: e.color, text: e.text });
+      return e.who === 'Siz' ? add(n, { k: 'user', text: e.text }) : add(n, { k: 'say', who: e.who, color: e.color, text: e.text, task: (() => { const a = Object.values(s.agents).find((x) => x.name === e.who); return a ? taskOfAgent(s.tasks, a.id)?.title : undefined; })() });
     }
     case 'error': return add({ ...s, feed: [{ at: new Date().toISOString(), who: 'Xato', text: e.message, color: '#ff5a5a' }, ...s.feed].slice(0, 50) }, { k: 'err', text: e.message });
     case 'agent.log': {
       const n = { ...s, logs: { ...s.logs, [e.agentId]: [...(s.logs[e.agentId] ?? []), e.text].slice(-200) } };
       const m = TOOL_RE.exec(e.text.trim());
-      if (m) return add(n, { k: 'tool', agentId: e.agentId, tool: m[1], arg: m[2] });
+      const task = taskOfAgent(s.tasks, e.agentId)?.title;
+      if (m) return add(n, { k: 'tool', agentId: e.agentId, tool: m[1], arg: m[2], task });
       const t = e.text.trim().replace(/^(⎿|→|>)\s*/, '');
-      return t ? add(n, { k: 'res', agentId: e.agentId, text: t, err: /^(xato|error|fail|✗)/i.test(t) }) : n;
+      return t ? add(n, { k: 'res', agentId: e.agentId, text: t, err: /^(xato|error|fail|✗)/i.test(t), task }) : n;
     }
     case 'agent.spawned': return { ...s, agents: { ...s.agents, [e.agent.id]: e.agent } };
     case 'agent.removed': { const agents = { ...s.agents }; delete agents[e.agentId]; return { ...s, agents }; }

@@ -5,7 +5,7 @@ export class CloudError extends Error { constructor(msg: string, readonly status
 export interface TaskItem { number: number; title: string; status: CloudStatus; createdAt: string; url: string; prNumber?: number }
 export interface FileChange { filename: string; additions: number; deletions: number; status: string }
 export interface TaskDetail {
-  number: number; title: string; body: string; status: CloudStatus; url: string;
+  number: number; title: string; body: string; status: CloudStatus; url: string; createdAt: string;
   comment?: string; commentUrl?: string; run?: GhRun; pull?: GhPull; files: FileChange[]; additions: number; deletions: number;
 }
 type GhComment = { body?: string | null; html_url: string; user?: { type?: string; login?: string }; created_at: string; updated_at?: string };
@@ -79,7 +79,7 @@ export class GithubClient {
     let files: FileChange[] = [];
     if (d.pull) files = (await this.req<FileChange[]>(`/pulls/${d.pull.number}/files?per_page=100`).catch(() => [])).map((f) => ({ filename: f.filename, additions: f.additions, deletions: f.deletions, status: f.status }));
     return {
-      number: n, title: issue.title, body: issue.body ?? '', status: d.status, url: issue.html_url,
+      number: n, title: issue.title, body: issue.body ?? '', status: d.status, url: issue.html_url, createdAt: issue.created_at,
       comment: bot?.body ? plainText(bot.body) : undefined, commentUrl: bot?.html_url, run: d.run, pull: d.pull, files,
       additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0),
     };

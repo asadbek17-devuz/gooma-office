@@ -162,3 +162,34 @@ describe('cross-origin (telefon bir nechta kompyuterga ulanadi)', () => {
     await s.stop();
   });
 });
+
+describe('telefondan loyiha yaratish', () => {
+  it('slug, to‘qnashuv, GitHub URL qat’iy', async () => {
+    const { slugify, pickProjectDir, parseGithubUrl, validateCreate } = await import('./create');
+    expect(slugify('Mening Yangi Loyiham!')).toBe('mening-yangi-loyiham');
+    expect(slugify('../../etc')).toBe('etc');
+    expect(slugify('!!!')).toBe('loyiha');
+    const taken = new Set(['/h/gooma-loyihalar/todo', '/h/gooma-loyihalar/todo-2']);
+    expect(pickProjectDir('/h', 'Todo', (p) => taken.has(p))).toBe('/h/gooma-loyihalar/todo-3');
+    expect(pickProjectDir('/h', 'Yangi', () => false)).toBe('/h/gooma-loyihalar/yangi');
+    expect(parseGithubUrl('https://github.com/a/b')).toBe('https://github.com/a/b.git');
+    for (const bad of ['http://github.com/a/b', 'https://evil.com/a/b', 'https://github.com.evil.com/a/b', '--upload-pack=x', 'https://x@github.com/a/b', 'https://github.com/a/b?x=1', 'https://github.com/-a/b', 'file:///etc', 'https://github.com/a/b c'])
+      expect(parseGithubUrl(bad), bad).toBeNull();
+    expect(validateCreate({ type: 'project.create', name: 'x', preset: 'small', path: '/etc' })).toEqual({ error: 'Yo‘lni telefon belgilay olmaydi' });
+    expect(validateCreate({ type: 'project.create', name: 'x', preset: 'huge' })).toHaveProperty('error');
+  });
+  it('yo‘l rad etiladi; to‘g‘ri so‘rov createProject ga boradi', async () => {
+    const made: any[] = [];
+    const s = await startRemoteServer({ host: '127.0.0.1', port: 0, listProjects: async () => [], send: async () => {},
+      createProject: async (r) => { made.push(r); return { project: { id: 'p9', name: r.name } as any }; } });
+    const c = await connect(s.port, s.token);
+    c.w.send(c.chan.seal({ t: 'cmd', cmd: { type: 'project.create', name: 'x', preset: 'small', path: '/tmp/x' } }));
+    expect((await nextMsg(c)).t).toBe('error');
+    expect(made).toEqual([]);
+    c.w.send(c.chan.seal({ t: 'cmd', cmd: { type: 'project.create', name: ' Sayt ', goal: 'Landing', preset: 'mid' } }));
+    const r = await nextMsg(c);
+    expect(r.t).toBe('created'); expect(r.project.id).toBe('p9');
+    expect(made).toEqual([{ name: 'Sayt', goal: 'Landing', preset: 'mid', cloneUrl: undefined }]);
+    c.w.close(); await s.stop();
+  });
+});

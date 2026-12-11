@@ -296,9 +296,15 @@ export interface GoomaBridge {
     start(): Promise<RemoteStatus>;
     stop(): Promise<void>;
     rotate(): Promise<RemoteStatus>;
+    setTunnel?(on: boolean): Promise<RemoteStatus>;
+    installTunnel?(): Promise<{ ok: boolean; error?: string }>;
+    setKeepAwake?(on: boolean): Promise<RemoteStatus>;
+    onCreated?(cb: (name: string) => void): () => void;
   };
 }
-export interface RemoteStatus { running: boolean; url?: string; pairingUrl?: string; qrDataUrl?: string; clients?: number }
+export interface RemoteStatus { running: boolean; url?: string; pairingUrl?: string; qrDataUrl?: string; clients?: number;
+  /** Internet orqali ulanish (Cloudflare quick tunnel) */
+  tunnel?: 'off' | 'starting' | 'on' | 'missing' | 'error'; tunnelUrl?: string; tunnelWanted?: boolean; tunnelBinary?: boolean; tunnelAsset?: string | null; keepAwake?: boolean; tunnelProgress?: number; appUrl?: string; appPairingUrl?: string; appQrDataUrl?: string }
 
 // ───────────── Brend ─────────────
 // Logodagi "oo" — ikkita aniq yumaloq ilmoqli cheksizlik belgisi (viewBox 0 0 120 60, stroke 11).

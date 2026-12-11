@@ -29,7 +29,9 @@ const IDLE_MS = 15 * 60_000;
 
 export function App() {
   const [k, setK] = useState(0);
-  return <AppInner key={k} reset={() => setK((x) => x + 1)} />;
+  const [note, setNote] = useState('');
+  useEffect(() => bridge.remote?.onCreated?.((name) => { setNote(`Telefondan yangi loyiha yaratildi: ${name}`); setTimeout(() => setNote(''), 5000); }), []);
+  return <><AppInner key={k} reset={() => setK((x) => x + 1)} />{note && <div className="toast" style={{ position: 'fixed', zIndex: 99 }}>{note}</div>}</>;
 }
 
 function AppInner({ reset }: { reset: () => void }) {

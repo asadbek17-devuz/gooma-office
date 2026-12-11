@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, Check, ChevronDown, ClipboardCheck, Gauge, MessageCircle, Network, Pause, Play, Send, Sparkles, Trash2, TrendingUp } from 'lucide-react';
+import { ROLES } from '@gooma/shared';
 import type { AgentInfo, ClaudeLimits, EngineCommand, PlanProposal, PmChoice, PmReport, Project, ProjectProgress } from '@gooma/shared';
 import { ArchSheet } from './ArchSheet';
 import { PlanCard } from './PlanCard';
@@ -17,7 +18,7 @@ const BUSY = ['working', 'thinking', 'testing', 'reviewing', 'reading'];
 type P = {
   project: Project; tab: Tab; setTab: (t: Tab) => void; onBack: () => void; conn: Conn;
   feed: Feed[]; setFeed: React.Dispatch<React.SetStateAction<Feed[]>>; report?: PmReport; choice?: PmChoice; clearChoice: () => void;
-  progress?: ProjectProgress; proposal?: PlanProposal; planBusy: boolean; agents: Record<string, AgentInfo>; logs: Record<string, string[]>; limits: ClaudeLimits | null;
+  progress?: ProjectProgress; proposal?: PlanProposal; planBusy: boolean; agents: Record<string, AgentInfo>; doing: Record<string, string>; missing: boolean; logs: Record<string, string[]>; limits: ClaudeLimits | null;
   send: (c: EngineCommand) => void; forget: () => void; mountStage: (el: HTMLDivElement, onAgent: (id: string) => void) => () => void; pending: number;
 };
 
@@ -38,6 +39,8 @@ export function ProjectScreen(p: P) {
       </header>
       <ConnBar state={conn.state} host={conn.host} error={conn.error} onRetry={conn.retry} />
       <main className={`pmain ${tab}`} key={tab}>
+        {p.missing && <div className="card" role="alert" style={{ borderColor: '#ff5a5a', color: '#ff9b9b' }}><b>Papka topilmadi</b><small>Loyiha to‘xtatildi. Kompyuterda papkani qayta tanlang yoki loyihani o‘chiring (Boshqaruv).</small></div>}
+        {(tab === 'chat' || tab === 'progress') && <WhoList agents={p.agents} doing={p.doing} />}
         {tab === 'chat' && <ChatTab {...p} />}
         {tab === 'progress' && <ProgressTab {...p} onArch={() => setArch(true)} />}
         {tab === 'plan' && <PlanTab {...p} />}
@@ -51,6 +54,28 @@ export function ProjectScreen(p: P) {
         ))}
       </nav>
       {arch && p.progress && <ArchSheet progress={p.progress} name={project.name} onClose={() => setArch(false)} />}
+    </div>
+  );
+}
+
+const ROLE_TITLE = (a: AgentInfo) => `${ROLES[a.role].title} — ${ROLES[a.role].description.split(/[,.]/)[0].toLowerCase()}`;
+/** Kim nima qilyapti: ishlayotgan agentlar bir qatordan, bo'shlari yig'ilgan. */
+function WhoList({ agents, doing }: { agents: Record<string, AgentInfo>; doing: Record<string, string> }) {
+  const all = Object.values(agents);
+  if (!all.length) return null;
+  const busy = all.filter((a) => doing[a.id] || (a.status !== 'idle' && a.status !== 'done'));
+  const idle = all.filter((a) => !busy.includes(a));
+  return (
+    <div className="card who" aria-label="Kim nima qilyapti">
+      <h3>Kim nima qilyapti</h3>
+      {busy.length === 0 && <small className="dim">Hozir hech kim ishlamayapti</small>}
+      {busy.map((a) => (
+        <div key={a.id} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '4px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><i style={{ width: 9, height: 9, borderRadius: '50%', background: ROLES[a.role].color, flex: 'none' }} /><b>{a.name}</b><span className="dim">{doing[a.id] ?? a.bubble ?? AGENT_WORD[a.status]}</span></div>
+          <small className="dim">{ROLE_TITLE(a)}</small>
+        </div>
+      ))}
+      {idle.length > 0 && <small className="dim">Bo‘sh: {idle.map((a) => a.name).join(', ')}</small>}
     </div>
   );
 }
@@ -163,7 +188,7 @@ function Gauge2({ label, w }: { label: string; w?: { utilization: number; resets
   return <div className="gauge"><div className="between"><span>{label}</span><b className={left < 15 ? "badc" : left < 35 ? "warnc" : "ok"}>{100 - left}% ishlatildi</b></div><Bar pct={100 - left} /><small>{left}% qoldi</small><small>Yangilanadi: {resetIn(w.resetsAt)}</small></div>;
 }
 
-function ControlTab({ project, send, limits, conn, forget }: P) {
+function ControlTab({ project, send, limits, conn, forget, onBack }: P) {
   const paused = project.status === 'paused';
   return (
     <div className="stack">
@@ -177,6 +202,9 @@ function ControlTab({ project, send, limits, conn, forget }: P) {
       <div className="card"><h3>Sozlamalar</h3>
         <p className="dim">{conn.secure ? 'Ulanish kompyuter bilan shifrlangan.' : 'Hozir kompyuterga ulanmagan.'}</p>
         <button className="big bad" onClick={() => { if (confirm('Bu telefon kompyuterdan uziladi. Davom etasizmi?')) forget(); }}><Trash2 size={20} />Ulanishni o‘chirish</button></div>
+      <div className="card"><h3>Loyiha</h3>
+        <p className="dim">Loyiha gooma'dan o‘chiriladi. Kompyuterdagi fayllar o‘chirilmaydi.</p>
+        <button className="big bad" disabled={!conn.online} onClick={() => { if (confirm('Loyiha gooma\'dan o‘chiriladi. Kompyuterdagi fayllar o‘chirilmaydi.')) { send({ type: 'project.delete', projectId: project.id }); onBack(); } }}><Trash2 size={20} />Loyihani o‘chirish</button></div>
       <Details><p className="dim">Kompyuter: {conn.host || '—'}</p><p className="dim">Loyiha papkasi: {project.path}</p></Details>
     </div>
   );

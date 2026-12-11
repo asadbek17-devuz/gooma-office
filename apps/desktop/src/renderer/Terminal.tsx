@@ -3,6 +3,7 @@ import { ROLES, type ApprovalRequest, type ClaudeLimits, type PmChoice, type PmR
 import { Check, CheckSquare, ChevronDown, ChevronRight, Loader2, ShieldQuestion, Square, X, XSquare, ArrowDown } from 'lucide-react';
 import { bridge } from './bridge';
 import type { OfficeState, TItem } from './state';
+import { WhoDoes } from './WhoDoes';
 import { StepHeader, deriveStatus, STEPS } from './Status';
 import { hhmm, left, tone } from './LimitPill';
 import { syncFoot } from './SyncPill';
@@ -346,7 +347,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
       case 'user': return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.to && <b className="mono">@{it.to} </b>}{it.text}</span></div>;
       case 'say': {
         const same = prev && 'it' in prev && prev.it.k === 'say' && prev.it.who === it.who;
-        return <div className="say">{!same && <span className="atag" style={{ color: it.color ?? 'var(--orange-2)', borderColor: it.color ?? 'var(--orange-2)' }}>{it.who}</span>}<p>{it.text}</p></div>;
+        return <div className="say">{!same && <span className="atag" style={{ color: it.color ?? 'var(--orange-2)', borderColor: it.color ?? 'var(--orange-2)' }}>{it.task ? `${it.who} · ${it.task}` : it.who}</span>}<p>{it.text}</p></div>;
       }
       case 'err': return <div className="tres err"><span className="elbow" />{it.text}</div>;
       case 'ask': {
@@ -380,6 +381,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
   return (
     <div className="term">
       <StepHeader progress={pg} step={ds.step} waiting={ds.waiting} />
+      <WhoDoes agents={state.agents} tasks={state.tasks} recipient={recipient} onPick={(id) => { onRecipient(id); ta.current?.focus(); }} />
       <div className="tscroll" ref={sc} onScroll={onScroll} onClick={() => { if (!window.getSelection()?.toString()) ta.current?.focus(); }}>
         {blocks.length === 0 && !approval && <div className="tempty dim"><b>gooma PM terminal</b><span>PM ga oddiy yozing yoki <span className="mono">/yordam</span> deb buyruqlarni ko‘ring.</span></div>}
         {blocks.map((b, bi) => {
@@ -388,6 +390,8 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
             return <div className="tr" key={b.row.key}>{renderItem(b.row, prevB && prevB.t === 'row' ? prevB.row : undefined)}</div>;
           }
           const { name, color } = agentOf(b.agentId);
+          const taskTitle = b.items.map((x) => x.tool?.task ?? x.res[0]?.task).find(Boolean);
+          const label = taskTitle ? `${name} · ${taskTitle}` : name;
           const tools = b.items.filter((x) => x.tool);
           const n = tools.length;
           const collapsible = n >= 3;
@@ -399,9 +403,9 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
               {collapsible ? (
                 <button type="button" className="ghead" aria-expanded={isOpen} onClick={toggle}>
                   {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  <span className="atag" style={{ color, borderColor: color }}>{name}</span><span className="dim">· {n} ta amal</span>
+                  <span className="atag" style={{ color, borderColor: color }}>{label}</span><span className="dim">· {n} ta amal</span>
                 </button>
-              ) : <span className="atag" style={{ color, borderColor: color }}>{name}</span>}
+              ) : <span className="atag" style={{ color, borderColor: color }}>{label}</span>}
               {isOpen ? b.items.map((x, i) => <div key={x.tool?.id ?? 'r' + i}>{x.tool && toolLine(x.tool, color)}{resLines(x.res)}</div>)
                 : lastTool?.tool && <div className="gprev">{toolLine(lastTool.tool, color)}{resLines(lastTool.res)}</div>}
             </div>

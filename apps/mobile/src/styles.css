@@ -142,3 +142,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--o);outline-offse
 .archbox{flex:1;position:relative;overflow:hidden;touch-action:none;border:1px solid #26262b;border-radius:16px;background:#0b0b0c}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.route-badge{display:inline-block;margin:4px 0 0 4px;padding:2px 10px;border-radius:999px;font-size:13px;background:var(--card,#222);border:1px solid var(--line,#444)}
+.route-badge[data-route=tunnel]{border-color:#FF5A1F}
+.live-scan{width:100%;border-radius:16px;background:#000;aspect-ratio:1;object-fit:cover}
