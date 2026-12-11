@@ -24,7 +24,12 @@ export class LoopGuard {
 
 export class Saver {
   private totals = new Map<string, UsageStats>();
-  private warned = new Set<string>();
+  private warnedGlobal = false;
+
+  /** Barcha loyihalar bo'yicha jami sarf (foiz). */
+  globalPct(): number {
+    return Math.min(100, Math.round(([...this.totals.values()].reduce((a, x) => a + x.inputTokens + x.outputTokens, 0) / TOKEN_BUDGET) * 1000) / 10);
+  }
 
   compress(text: string, max: number): { text: string; savedTokens: number } {
     if (text.length <= max) return { text, savedTokens: 0 };
@@ -59,9 +64,12 @@ export class Saver {
     await ctx.db.addUsage(ctx.project.id, { inputTokens: u.input, outputTokens: u.output, cacheReadTokens: u.cacheRead, savedTokens, limitUsedPct: t.limitUsedPct });
     const ev: OfficeEvent = { type: 'usage', usage: { ...t } };
     ctx.emit(ev);
-    if (t.limitUsedPct >= 80 && !this.warned.has(ctx.project.id)) {
-      this.warned.add(ctx.project.id);
-      ctx.feed('Tejamkor', `Diqqat: limitning ${Math.round(t.limitUsedPct)}% ishlatildi`, '#5EE0D0');
+    // Limit hamma loyihalar uchun umumiy: ogohlantirish global (bir marta)
+    const global = [...this.totals.values()].reduce((a, x) => a + x.inputTokens + x.outputTokens, 0);
+    const gPct = Math.min(100, Math.round((global / TOKEN_BUDGET) * 1000) / 10);
+    if (gPct >= 80 && !this.warnedGlobal) {
+      this.warnedGlobal = true;
+      ctx.feed('Tejamkor', `Diqqat: umumiy limitning ${Math.round(gPct)}% ishlatildi (barcha loyihalar)`, '#5EE0D0');
     }
     return t;
   }

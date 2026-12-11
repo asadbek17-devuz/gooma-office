@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { createOffice, startDemoSimulator } from '@gooma/office';
+import { createOffice } from '@gooma/office';
 import type { ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
-import { bridge, isMock } from '../bridge';
+import { bridge } from '../bridge';
 import { Logo } from '../Logo';
 import { Choice } from '../Choice';
-import { Pause, Play, Users, SendHorizontal, X, ShieldAlert, FileText, ListChecks, Activity } from 'lucide-react';
+import { Pause, Play, Users, SendHorizontal, X, ShieldAlert, FileText, ListChecks, Activity, SquareTerminal, Settings, Smartphone, LayoutList } from 'lucide-react';
 import type { OfficeState } from '../state';
+import { NvimPanel } from '../NvimPanel';
+import { UserMenu } from '../auth';
+import { RemoteModal } from '../RemoteModal';
+import { ProgressPanel } from '../ProgressPanel';
+import { PHASES, fmtMin } from '../format';
 
 type Handle = Awaited<ReturnType<typeof createOffice>>;
 interface Props {
@@ -13,23 +18,50 @@ interface Props {
   state: OfficeState;
   buffer: OfficeEvent[];
   sink: { current: ((e: OfficeEvent) => void) | null };
-  push: (e: OfficeEvent) => void;
+  paused: boolean;
+  onTogglePause: () => void;
   approval: ApprovalRequest | null;
   onApprovalDone: () => void;
   onTeam: () => void;
   onChoiceDone: (id: string) => void;
 }
 
-export function Office({ project, state, buffer, sink, push, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
+export function Office({ project, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(project.status === 'paused');
   const [text, setText] = useState('');
   const [drawer, setDrawer] = useState<string | null>(null);
+  const [nvAvail, setNvAvail] = useState(false);
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [nvOn, setNvOn] = useState(() => localStorage.getItem('gooma.nvim.enabled') !== '0');
+  const [nvOpen, setNvOpen] = useState(false);
+  const [cfg, setCfg] = useState(false);
+  const [pgOpen, setPgOpen] = useState(false);
+  const [toast, setToast] = useState('');
+  const nvReady = nvAvail && nvOn;
+
+  useEffect(() => { void bridge.nvim?.available().then(setNvAvail).catch(() => {}); }, []);
+  useEffect(() => { if (!nvReady) setNvOpen(false); }, [nvReady]);
+  useEffect(() => {
+    if (!nvReady) return;
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'F' || e.altKey || e.metaKey) return;
+      if (e.ctrlKey && e.shiftKey) { e.preventDefault(); e.stopPropagation(); setNvOpen((v) => !v); return; }
+      if (e.ctrlKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .nvim-panel'))) return;
+      e.preventDefault(); setNvOpen((v) => !v);
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [nvReady]);
+  const setEnabled = (v: boolean) => { setNvOn(v); localStorage.setItem('gooma.nvim.enabled', v ? '1' : '0'); };
+  const external = () => {
+    setNvOpen(false); setToast('Nvim tashqi terminalda ochildi'); setTimeout(() => setToast(''), 3500);
+  };
 
   useEffect(() => {
     let dead = false;
     let handle: Handle | null = null;
-    let stopSim: (() => void) | null = null;
     let offClick: (() => void) | null = null;
     let ro: ResizeObserver | null = null;
     const el = box.current!;
@@ -41,20 +73,9 @@ export function Office({ project, state, buffer, sink, push, approval, onApprova
       offClick = h.onAgentClick(setDrawer);
       ro = new ResizeObserver(() => h.setSize(el.clientWidth, el.clientHeight));
       ro.observe(el);
-      if (isMock) {
-        stopSim = startDemoSimulator({ ...h, dispatch: (e) => { h.dispatch(e); push(e); } });
-        setTimeout(() => push({ type: 'pm.options', projectId: project.id, choice: {
-          id: 'demo-pay', question: 'To‘lov tizimi qaysi bo‘lsin?', allowCustom: true,
-          advice: 'Click O‘zbekistonda eng keng tarqalgan va hujjatlari tayyor, shuning uchun tezroq ulanadi.',
-          options: [
-            { id: 'click', title: 'Click', detail: 'Eng ko‘p foydalanuvchi, test rejimi bor', recommended: true },
-            { id: 'payme', title: 'Payme', detail: 'Oson integratsiya, komissiya biroz yuqori' },
-            { id: 'uzum', title: 'Uzum Bank', detail: 'Yangi, bo‘lib to‘lash imkoniyati' },
-          ] } }), 2500);
-      }
     });
     return () => {
-      dead = true; sink.current = null; stopSim?.(); offClick?.(); ro?.disconnect(); handle?.destroy();
+      dead = true; sink.current = null; offClick?.(); ro?.disconnect(); handle?.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -62,9 +83,6 @@ export function Office({ project, state, buffer, sink, push, approval, onApprova
   const send = () => {
     const t = text.trim(); if (!t) return;
     void bridge.send({ type: 'user.prompt', projectId: project.id, text: t }); setText('');
-  };
-  const togglePause = () => {
-    void bridge.send({ type: paused ? 'project.resume' : 'project.pause', projectId: project.id }); setPaused(!paused);
   };
   const answer = (approved: boolean) => {
     if (approval) void bridge.send({ type: 'approval.answer', requestId: approval.requestId, approved });
@@ -83,11 +101,32 @@ export function Office({ project, state, buffer, sink, push, approval, onApprova
           <div className="bar"><i className="used" style={{ width: used + '%' }} /><i className="saved" style={{ width: saved + '%' }} /></div>
           <span className="tiny">{Math.round(used)}% ishlatildi{u ? ` · ${u.savedTokens.toLocaleString()} tejaldi` : ''}</span>
         </div>
-        <button className="btn" onClick={togglePause}>{paused ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>
+        <button className={'ppill' + (pgOpen ? ' on' : '')} title="Progress" onClick={() => setPgOpen((v) => !v)}>
+          <LayoutList size={16} />
+          {state.progress ? <><span>{PHASES.find(([id]) => id === state.progress!.phase)?.[1]}</span><b>{Math.round(state.progress.progress)}%</b>
+            <span className="tiny muted">~{fmtMin(state.progress.remainingMin)} qoldi</span></> : <span>Progress</span>}
+        </button>
+        <button className="btn" onClick={onTogglePause}>{paused ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>
         <button className="btn" onClick={onTeam}><Users size={16} />Jamoa</button>
+        {nvReady && <button className="btn" title="Shift+F" onClick={() => setNvOpen((v) => !v)}><SquareTerminal size={16} />Nvim</button>}
+        {(
+          <div className="cfgwrap">
+            <button className="btn" aria-label="Sozlamalar" onClick={() => setCfg((v) => !v)}><Settings size={16} /></button>
+            {cfg && <div className="cfgpop">
+              {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
+              <button className="btn" style={{ marginTop: nvAvail ? 10 : 0 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>
+            </div>}
+          </div>
+        )}
+        <UserMenu />
       </header>
+      {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
       <div className="body">
-        <div className="canvas" ref={box} />
+        <div className="canvas" ref={box}>
+          {pgOpen && <ProgressPanel progress={state.progress} tasks={state.tasks} onClose={() => setPgOpen(false)} />}
+          {toast && <div className="toast">{toast}</div>}
+          {nvOpen && <NvimPanel cwd={project.path} onClose={() => setNvOpen(false)} onExternal={external} />}
+        </div>
         <aside>
           {state.choices.map((c) => (
             <Choice key={c.id} choice={c} onPick={(optionId, custom) => {

@@ -44,6 +44,7 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
   const ac = new AbortController();
   const guard = ctx.saver.guard(proj.saverMode);
   set('thinking', "O'ylamoqda…");
+  let progressTick = 10;
   let output = ''; let ok = true; let stopReason: string | undefined;
   const usage = { input: 0, output: 0, cacheRead: 0 };
   try {
@@ -53,6 +54,8 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
         await ctx.db.upsertAgent({ projectId: proj.id, id, role, name: agent.info.name, sessionId: ev.sessionId });
       } else if (ev.kind === 'tool') {
         stopReason = guard.tool(ev.name, ev.input);
+        progressTick = Math.min(70, progressTick + 10);
+        void ctx.db.updateTask(task.id, { progress: progressTick }).then((u) => { if (u && u.status === 'in_progress') ctx.emit({ type: 'task.updated', task: u }); }).catch(() => {});
         for (const e of mapRunEvent(id, ev, cwd)) ctx.emit(e);
         if (stopReason) { ac.abort(); break; }
       } else if (ev.kind === 'text') {

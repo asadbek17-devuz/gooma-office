@@ -1,0 +1,103 @@
+import { describe, it, expect } from 'vitest';
+import WebSocket from 'ws';
+import type { EngineCommand } from '@gooma/shared';
+import { startRemoteServer } from './index';
+import { Channel, authProof, b64, deriveKeys, newSecret, randomBytes, secretFrom, toHex, unb64 } from './crypto';
+
+const mk = async () => {
+  const sent: EngineCommand[] = [];
+  const s = await startRemoteServer({ host: '127.0.0.1', port: 0, listProjects: async () => [], send: async (c) => { sent.push(c); } });
+  return { s, sent };
+};
+const open = (url: string) => new Promise<WebSocket>((res, rej) => { const w = new WebSocket(url); w.on('open', () => res(w)); w.on('error', rej); });
+const nextRaw = (w: WebSocket) => new Promise<string>((res) => w.once('message', (d) => res(d.toString())));
+const closed = (w: WebSocket) => new Promise<number>((r) => w.once('close', (c) => r(c)));
+
+/** Haqiqiy mijoz oqimi: challenge -> proof -> shifrlangan kanal */
+export async function connect(port: number, secretHex: string) {
+  const w = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  const first = nextRaw(w);
+  await new Promise<void>((res, rej) => { w.on('open', () => res()); w.on('error', rej); });
+  const ch = JSON.parse(await first) as { t: string; n: string };
+  const secret = secretFrom(secretHex), sn = unb64(ch.n), cn = randomBytes(32);
+  const k = deriveKeys(secret, sn, cn);
+  const chan = new Channel(k.c2s, k.s2c);
+  const p = nextRaw(w);
+  w.send(JSON.stringify({ t: 'auth', cn: b64(cn), proof: b64(authProof(secret, sn, cn)) }));
+  const ready = await Promise.race([p, closed(w)]);
+  return { w, chan, ready: typeof ready === 'string' ? (chan.open(ready) as any) : null, code: typeof ready === 'number' ? ready : null };
+}
+const nextMsg = async (c: { w: WebSocket; chan: Channel }) => c.chan.open(await nextRaw(c.w)) as any;
+
+describe('remote', () => {
+  it('noto‘g‘ri sir rad etiladi', async () => {
+    const { s } = await mk();
+    const c = await connect(s.port, toHex(newSecret()));
+    expect(c.code).toBe(4401);
+    expect(c.ready).toBeNull();
+    await s.stop();
+  });
+  it('?token= yo‘li yo‘q, auth’siz xabar yopadi', async () => {
+    const { s } = await mk();
+    const w = new WebSocket(`ws://127.0.0.1:${s.port}/ws?token=${s.token}`);
+    await new Promise((r) => w.once('message', r)); // challenge
+    w.send(JSON.stringify({ t: 'cmd', cmd: { type: 'project.pause', projectId: 'p' } }));
+    expect(await closed(w)).toBe(4401);
+    await s.stop();
+  });
+  it('buyruq, broadcast va shifrlash', async () => {
+    const { s, sent } = await mk();
+    const c = await connect(s.port, s.token);
+    expect(c.ready.t).toBe('ready');
+    c.w.send(c.chan.seal({ t: 'cmd', cmd: { type: 'user.prompt', projectId: 'p', text: 'salom' } }));
+    c.w.send(c.chan.seal({ t: 'cmd', cmd: { type: 'project.create', name: 'x', path: '/', team: {} } }));
+    expect((await nextMsg(c)).t).toBe('error');
+    expect(sent).toEqual([{ type: 'user.prompt', projectId: 'p', text: 'salom' }]);
+    const ev = nextRaw(c.w);
+    s.broadcast({ type: 'feed', at: 'now', who: 'PM', text: 'maxfiy-matn' });
+    const frame = await ev;
+    expect(frame).not.toContain('maxfiy');
+    expect((c.chan.open(frame) as any).event.text).toBe('maxfiy-matn');
+    expect(s.pairingUrl).toContain('#t=' + s.token);
+    expect(s.qrDataUrl.startsWith('data:image/png')).toBe(true);
+    c.w.close();
+    await s.stop();
+  });
+  it('buzilgan shifrmatn ulanishni yopadi', async () => {
+    const { s, sent } = await mk();
+    const c = await connect(s.port, s.token);
+    const frame = c.chan.seal({ t: 'cmd', cmd: { type: 'project.pause', projectId: 'p' } });
+    const raw = unb64(frame); raw[30] ^= 1;
+    const cl = closed(c.w);
+    c.w.send(b64(raw));
+    expect(await cl).toBe(4400);
+    expect(sent).toEqual([]);
+    await s.stop();
+  });
+  it('takror (replay) kadr rad etiladi', async () => {
+    const { s, sent } = await mk();
+    const c = await connect(s.port, s.token);
+    const frame = c.chan.seal({ t: 'cmd', cmd: { type: 'project.pause', projectId: 'p' } });
+    c.w.send(frame);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sent.length).toBe(1);
+    const cl = closed(c.w);
+    c.w.send(frame);
+    expect(await cl).toBe(4400);
+    expect(sent.length).toBe(1);
+    await s.stop();
+  });
+});
+
+describe('dev', () => {
+  it('demo hodisalar oqadi', async () => {
+    const { startDev } = await import('./dev');
+    const d = await startDev(0);
+    const c = await connect(d.srv.port, d.srv.token);
+    expect(c.ready.t).toBe('ready');
+    expect(c.ready.projects.length).toBe(1);
+    expect(c.ready.history.length).toBeGreaterThan(0);
+    c.w.close();
+    await d.stop();
+  });
+});

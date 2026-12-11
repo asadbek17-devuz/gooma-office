@@ -4,6 +4,7 @@ import type { Runner } from './claude-runner.js';
 import type { Saver } from './saver.js';
 import type { Scheduler } from './scheduler.js';
 import type { Decisions } from './decisions.js';
+import type { Progress } from './progress.js';
 import type { Reports } from './reports.js';
 
 export interface AgentState { info: AgentInfo; busy: boolean; sessionId?: string; memoryOffset: number }
@@ -21,4 +22,9 @@ export interface ProjectCtx {
   scheduler: Scheduler;
   reports: Reports;
   decisions: Decisions;
+  progress: Progress;
+  /** Fon vazifalari (arxitektor fazasi): idle() ularni kutadi. */
+  bg: Set<Promise<unknown>>;
+  lastActivity?: string;
+  afterDecisions: (() => void)[];
 }

@@ -1,0 +1,32 @@
+appId: uz.gooma.app
+productName: gooma
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - "!out/**/*.map"
+asarUnpack:
+  - node_modules/@homebridge/node-pty-prebuilt-multiarch/**
+extraMetadata:
+  main: out/main/index.js
+npmRebuild: false
+linux:
+  target: [AppImage, deb]
+  category: Development
+  executableName: gooma
+  maintainer: gooma <hello@gooma.uz>
+  icon: build/icon.png
+  artifactName: gooma-${version}-${arch}.${ext}
+deb:
+  depends: [libgtk-3-0, libnss3, libxss1, libasound2]
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: gooma-setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

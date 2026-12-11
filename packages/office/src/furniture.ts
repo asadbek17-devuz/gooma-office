@@ -1,7 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import { hexNum, makeText } from './bubble';
 import {
-  LECTERN, LIBRARY_SHELVES, PLANTS, RACKS, ROOMS, SCENE_H, SCENE_W, SECURITY_SCREENS, TESTLAB_SHELF, WHITEBOARD,
+  ARCH_BOARD, LECTERN, LIBRARY_SHELVES, PLANTS, RACKS, ROOMS, SCENE_H, SCENE_W, SECURITY_SCREENS, TESTLAB_SHELF, WHITEBOARD,
   type DeskSlot, type RoomDef,
 } from './layout';
 import type { Rect } from './pathfinding';
@@ -97,6 +97,20 @@ export function drawFurniture(): Furniture {
     container.addChild(new Graphics().roundRect(r.x, r.y, r.w, r.h, 2).fill(C.deskShadow).stroke({ width: 1, color: C.desk }));
     for (let x = r.x + 4, i = 0; x < r.x + r.w - 6; x += 7, i++) container.addChild(new Graphics().rect(x, r.y + 3 + (i % 3), 5, r.h - 6 - (i % 3)).fill([0xff8a5c, 0xffc861, 0x7fb2ff, 0xc9a2ff, 0x4fd18b][i % 5]));
   }
+  // arxitektura: chizma stoli (blueprint)
+  const b = ARCH_BOARD;
+  const bp = new Graphics().rect(b.x + 3, b.y + 5, b.w, b.h).fill({ color: 0x000000, alpha: 0.4 })
+    .roundRect(b.x, b.y, b.w, b.h, 4).fill(C.desk)
+    .roundRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8, 2).fill(0x1e3a5f);
+  for (let x = b.x + 4; x <= b.x + b.w - 4; x += 10) bp.moveTo(x, b.y + 4).lineTo(x, b.y + b.h - 4);
+  for (let y = b.y + 4; y <= b.y + b.h - 4; y += 10) bp.moveTo(b.x + 4, y).lineTo(b.x + b.w - 4, y);
+  bp.stroke({ width: 0.5, color: 0x9fc4ee, alpha: 0.35 });
+  const mods: Array<[number, number]> = [[12, 10], [58, 8], [100, 12], [34, 30], [82, 30]];
+  for (const [mx, my] of mods) bp.rect(b.x + mx, b.y + my, 24, 10).stroke({ width: 1, color: 0xdbeafe });
+  const link = (i: number, j: number) => bp.moveTo(b.x + mods[i][0] + 12, b.y + mods[i][1] + 5).lineTo(b.x + mods[j][0] + 12, b.y + mods[j][1] + 5);
+  link(0, 1); link(1, 2); link(0, 3); link(1, 4); link(3, 4);
+  bp.stroke({ width: 1, color: 0xdbeafe, alpha: 0.8 });
+  container.addChild(bp);
   const l = LECTERN;
   container.addChild(new Graphics().rect(l.x + 3, l.y + 5, l.w, l.h).fill({ color: 0x000000, alpha: 0.4 }).roundRect(l.x, l.y, l.w, l.h, 4).fill(C.desk).rect(l.x + 8, l.y + 5, l.w - 16, l.h - 14).fill(0xe9e6df).rect(l.x + 8, l.y + 5, 3, l.h - 14).fill(C.orange));
   const lt = makeText('LOYIHA.md', 10, 0xff5a1f, { fontWeight: '700' });

@@ -2,12 +2,14 @@ import { build as esbuild } from 'esbuild';
 import { build as viteBuild } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import fs from 'node:fs';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const alias = {};
-const EXTERNAL = ['electron', 'better-sqlite3', 'pg-native', 'cpu-features', 'fsevents'];
+const EXTERNAL = ['electron', 'better-sqlite3', 'pg-native', 'cpu-features', 'fsevents', '@homebridge/node-pty-prebuilt-multiarch'];
 
 export async function buildMain() {
   await esbuild({
@@ -32,8 +34,22 @@ export const rendererConfig = {
   resolve: { alias },
 };
 
+// Telefon PWA'sini out/mobile ga nusxalash (paketlangan ilova uchun)
+export function copyMobile() {
+  const src = path.resolve(root, '../mobile/dist');
+  if (!fs.existsSync(path.join(src, 'index.html'))) {
+    try { execSync('pnpm --filter @gooma/mobile build', { cwd: path.resolve(root, '../..'), stdio: 'inherit' }); }
+    catch { console.warn('gooma: mobile build bajarilmadi'); return; }
+  }
+  if (!fs.existsSync(src)) return;
+  const dst = path.join(root, 'out/mobile');
+  fs.rmSync(dst, { recursive: true, force: true });
+  fs.cpSync(src, dst, { recursive: true });
+}
+
 export async function buildAll() {
   await buildMain();
+  copyMobile();
   await viteBuild({
     ...rendererConfig,
     configFile: false,

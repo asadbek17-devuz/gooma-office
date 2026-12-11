@@ -21,7 +21,7 @@ function topDoor(r: Rect, cx: number): Door {
 const R = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 const dev = R(16, 16, 560, 300), pm = R(592, 16, 220, 190), reception = R(828, 16, 216, 190);
-const server = R(592, 222, 220, 190), security = R(828, 222, 216, 190), testlab = R(16, 332, 360, 272), library = R(392, 428, 652, 176);
+const server = R(592, 222, 220, 190), security = R(828, 222, 216, 190), testlab = R(16, 332, 360, 272), arch = R(392, 428, 252, 176), library = R(660, 428, 384, 176);
 
 export const ROOMS: RoomDef[] = [
   { id: 'dev', label: 'Dasturchilar zali', rect: dev, doors: [bottomDoor(dev, 472)] },
@@ -30,16 +30,18 @@ export const ROOMS: RoomDef[] = [
   { id: 'server', label: 'Server xonasi', rect: server, doors: [bottomDoor(server, 712)] },
   { id: 'security', label: 'Xavfsizlik', rect: security, doors: [bottomDoor(security, 922)] },
   { id: 'testlab', label: 'Test laboratoriyasi', rect: testlab, doors: [rightDoor(testlab, 492)] },
-  { id: 'library', label: 'Kutubxona · MD xonasi', rect: library, dashed: true, doors: [topDoor(library, 462), topDoor(library, 922)] },
+  { id: 'architecture', label: 'Arxitektura xonasi', rect: arch, doors: [topDoor(arch, 462)] },
+  { id: 'library', label: 'Kutubxona · MD xonasi', rect: library, dashed: true, doors: [topDoor(library, 922), topDoor(library, 760)] },
 ];
 export const ROOM_BY_ID = Object.fromEntries(ROOMS.map((r) => [r.id, r])) as Record<RoomId, RoomDef>;
 
 // ───────────── Mebellar ─────────────
 export const RACKS: Rect[] = [0, 1, 2, 3].map((i) => R(612 + i * 44, 258, 36, 56));
 export const PLANTS: Point[] = [{ x: 552, y: 290 }, { x: 40, y: 292 }, { x: 790, y: 176 }, { x: 1020, y: 176 }, { x: 346, y: 578 }, { x: 1020, y: 452 }, { x: 790, y: 388 }];
-export const LECTERN = R(690, 470, 70, 34);
-export const LIBRARY_SHELVES: Rect[] = [0, 1, 2, 3, 4, 5].map((i) => R(412 + i * 104, 580, 90, 18));
-export const LIBRARY_SPOTS: Point[] = [{ x: 725, y: 530 }, { x: 685, y: 530 }, { x: 765, y: 530 }, { x: 650, y: 500 }, { x: 800, y: 500 }, { x: 725, y: 558 }];
+export const LECTERN = R(817, 480, 70, 34);
+export const ARCH_BOARD = R(490, 462, 140, 50);
+export const LIBRARY_SHELVES: Rect[] = [0, 1, 2, 3].map((i) => R(680 + i * 92, 580, 80, 18));
+export const LIBRARY_SPOTS: Point[] = [{ x: 852, y: 540 }, { x: 812, y: 540 }, { x: 892, y: 540 }, { x: 780, y: 510 }, { x: 930, y: 510 }, { x: 852, y: 562 }];
 export const WHITEBOARD = R(706, 34, 96, 46);
 export const TESTLAB_SHELF = R(36, 362, 320, 20);
 export const SECURITY_SCREENS = R(852, 246, 168, 26);
@@ -60,6 +62,7 @@ export const DESK_SLOTS: Record<RoomId, DeskSlot[]> = {
   server: slots('server', rowPts([612, 712], 340)),
   security: slots('security', rowPts([848, 948], 330)),
   testlab: slots('testlab', [...rowPts([40, 150, 260], 430), ...rowPts([40, 150, 260], 520)]),
+  architecture: slots('architecture', [[440, 520], [540, 520]]),
   library: [],
 };
 
@@ -94,7 +97,7 @@ export function furnitureBlockers(): Rect[] {
   const pad = (r: Rect, p: number): Rect => R(r.x - p, r.y - p, r.w + 2 * p, r.h + 2 * p);
   return [
     ...Object.values(DESK_SLOTS).flat().map((s) => pad(s.rect, 2)),
-    ...RACKS, LECTERN, ...LIBRARY_SHELVES, ...PLANTS.map((p) => R(p.x - 9, p.y - 9, 18, 18)),
+    ...RACKS, LECTERN, ARCH_BOARD, ...LIBRARY_SHELVES, ...PLANTS.map((p) => R(p.x - 9, p.y - 9, 18, 18)),
   ];
 }
 export function buildOfficeGrid(): Grid {

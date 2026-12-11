@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react';
+import type { EngineCommand, OfficeEvent, Project } from '@gooma/shared';
+// Yagona kriptografiya manbasi: server bilan bir xil modul (crypto.subtle kerak emas — iOS http:// da ishlaydi)
+import { Channel, authProof, b64, deriveKeys, fromHex, randomBytes, unb64, SECRET_BYTES } from '../../../packages/remote/src/crypto';
+
+const KEY = 'gooma.secret';
+let pending: string | null = null; // juftlashdan kelgan, hali tasdiqlanmagan sir (localStorage'ga yozilmaydi)
+
+/** URL hash'dagi sirni o'qiydi (serverga yuborilmaydi) va manzil satridan olib tashlaydi. */
+function readSecret(): string | null {
+  const m = location.hash.match(/t=([0-9a-f]{64})/i);
+  if (m) { pending = m[1].toLowerCase(); history.replaceState(null, '', location.pathname); }
+  return pending ?? localStorage.getItem(KEY);
+}
+export function forgetDevice() { pending = null; localStorage.removeItem(KEY); }
+
+export function useRemote(onEvent: (e: OfficeEvent) => void, onReady: (hist: OfficeEvent[]) => void) {
+  const [online, setOnline] = useState(false);
+  const [secure, setSecure] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const chRef = useRef<Channel | null>(null);
+  const stopRef = useRef<() => void>(() => {});
+  const cb = useRef({ onEvent, onReady });
+  cb.current = { onEvent, onReady };
+
+  useEffect(() => {
+    const hex = readSecret();
+    const secret = hex ? fromHex(hex) : null;
+    if (!secret || secret.length !== SECRET_BYTES) { setError('Qurilma juftlanmagan. Kompyuterdagi QR kodni skanerlang.'); return; }
+    let stop = false, tries = 0, timer: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      wsRef.current = ws;
+      let ch: Channel | null = null, sn: Uint8Array | null = null;
+      ws.onmessage = (m) => {
+        const data = String(m.data);
+        if (!ch) {
+          try {
+            const d = JSON.parse(data);
+            if (d.t !== 'challenge' || sn) throw new Error('bad');
+            sn = unb64(d.n);
+            const cn = randomBytes(32);
+            const k = deriveKeys(secret, sn, cn);
+            ch = new Channel(k.c2s, k.s2c);
+            ws.send(JSON.stringify({ t: 'auth', cn: b64(cn), proof: b64(authProof(secret, sn, cn)) }));
+          } catch { ws.close(); }
+          return;
+        }
+        const d = ch.open(data) as { t?: string; [k: string]: any } | null;
+        if (!d || typeof d !== 'object') { ws.close(); return; } // buzilgan yoki takror kadr
+        if (d.t === 'ready') {
+          chRef.current = ch; tries = 0; setOnline(true); setSecure(true); setError(null); setProjects(d.projects);
+          localStorage.setItem(KEY, hex!); pending = null; // faqat muvaffaqiyatli juftlashdan keyin saqlanadi
+          cb.current.onReady(d.history);
+        }
+        else if (d.t === 'projects') setProjects(d.projects);
+        else if (d.t === 'event') cb.current.onEvent(d.event);
+        else if (d.t === 'error') setError(d.message);
+      };
+      ws.onclose = (ev) => {
+        chRef.current = null; setOnline(false); setSecure(false);
+        if (stop) return;
+        if (ev.code === 4401) { setError('Juftlash kaliti noto‘g‘ri. QR kodni qayta skanerlang.'); forgetDevice(); return; }
+        timer = setTimeout(connect, Math.min(15000, 500 * 2 ** tries++));
+      };
+    };
+    connect();
+    stopRef.current = () => { stop = true; clearTimeout(timer); wsRef.current?.close(); };
+    return () => stopRef.current();
+  }, []);
+
+  const send = (cmd: EngineCommand) => {
+    const ws = wsRef.current, ch = chRef.current;
+    if (ws?.readyState === 1 && ch) ws.send(ch.seal({ t: 'cmd', cmd }));
+  };
+  const forget = () => { stopRef.current(); forgetDevice(); setOnline(false); setSecure(false); setProjects([]); setError('Ulanish o‘chirildi. QR kodni qayta skanerlang.'); };
+  return { online, secure, projects, error, send, forget };
+}

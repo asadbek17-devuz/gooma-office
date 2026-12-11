@@ -60,4 +60,30 @@ CREATE TABLE IF NOT EXISTS usage (
   saved_tokens bigint NOT NULL DEFAULT 0,
   limit_used_pct real NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS modules (
+  id text PRIMARY KEY,
+  project_id text NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  position integer NOT NULL DEFAULT 0,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  layer text NOT NULL DEFAULT '',
+  owner_role text NOT NULL,
+  status text NOT NULL DEFAULT 'planned',
+  progress real NOT NULL DEFAULT 0,
+  tasks_done integer NOT NULL DEFAULT 0,
+  tasks_total integer NOT NULL DEFAULT 0,
+  current text,
+  estimate_min real NOT NULL DEFAULT 0,
+  spent_min real NOT NULL DEFAULT 0,
+  remaining_min real NOT NULL DEFAULT 0,
+  depends_on text[] NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS modules_project_idx ON modules(project_id, position);
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS module_id text;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS estimate_min integer NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS owner_id uuid;
+CREATE INDEX IF NOT EXISTS projects_owner_idx ON projects(owner_id);
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
 `;

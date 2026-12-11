@@ -11,6 +11,7 @@ const TEXTS: Record<string, string[]> = {
   server: ['Docker image yig‘ilyapti', 'CI pipeline yashil', 'Deploy: staging'],
   security: ['Kalitlar auditi', 'Zaiflik topildi: XSS', '.env tekshirilyapti'],
   tester: ['e2e: checkout oqimi', 'Bug #7 topildi', 'Unit testlar: 42/42'],
+  architect: ['Arxitektura: 6 modul rejalandi', 'ARXITEKTURA.md yozilmoqda', 'UI moduli → Frontend ga berildi', 'Modullar bog‘liqligi chizilyapti'],
   secretary: ['LOYIHA.md yangilanyapti', 'Qaror yozib qo‘yildi'],
   saver: ['Prompt siqildi: −38% token', 'Kesh urildi', 'Arzon modelga o‘tkazdim'],
 };

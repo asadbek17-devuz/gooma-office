@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
 import type { PmChoice } from '@gooma/shared';
-import { memoryPath, readMemory, template } from './memory.js';
+import { mutateMemory } from './memory.js';
 import type { PlanChoice } from './pm.js';
 import type { ProjectCtx } from './types.js';
 
@@ -9,11 +8,11 @@ interface Pending { choice: PmChoice; taskIds: string[]; line: string; timer?: R
 
 /** LOYIHA.md "Qarorlar" bo'limiga qator qo'shadi yoki `old` qatorini almashtiradi. */
 async function writeDecision(ctx: ProjectCtx, line: string, old?: string): Promise<void> {
-  let doc = (await readMemory(ctx.project.path)) || template(ctx.project.name);
-  if (old && doc.includes(old)) doc = doc.replace(old, line);
-  else if (/## Qarorlar\n/.test(doc)) doc = doc.replace(/## Qarorlar\n/, `## Qarorlar\n${line}\n`);
-  else doc = `${doc.trimEnd()}\n\n## Qarorlar\n${line}\n`;
-  await writeFile(memoryPath(ctx.project.path), doc);
+  await mutateMemory(ctx.project.path, ctx.project.name, (doc) => {
+    if (old && doc.includes(old)) return doc.replace(old, () => line);
+    if (/## Qarorlar\n/.test(doc)) return doc.replace(/## Qarorlar\n/, () => `## Qarorlar\n${line}\n`);
+    return `${doc.trimEnd()}\n\n## Qarorlar\n${line}\n`;
+  });
 }
 
 /** Foydalanuvchi qarorlarini kutish, qo'llash va avtomatik tavsiyani boshqaradi. */
@@ -21,6 +20,8 @@ export class Decisions {
   private pending = new Map<string, Pending>();
   constructor(private ctx: ProjectCtx, private timeoutMs: number) {}
 
+  /** Barcha qarorlar hal bo'lganda chaqiriladi (arxitektor shundan keyin boshlanadi). */
+  onSettled?: () => void;
   get size(): number { return this.pending.size; }
 
   async add(plan: (PlanChoice & { taskIds: string[] })[]): Promise<void> {
@@ -45,7 +46,15 @@ export class Decisions {
     }
   }
 
-  async resolve(choiceId: string, optionId?: string, custom?: string, auto = false): Promise<void> {
+  private chain: Promise<unknown> = Promise.resolve();
+  /** Qarorlarni ketma-ket qo'llaydi: vazifa promptini o'qish-yozish poygasi (yo'qolgan yangilanish) bo'lmasin. */
+  resolve(choiceId: string, optionId?: string, custom?: string, auto = false): Promise<void> {
+    const run = this.chain.catch(() => {}).then(() => this.applyResolve(choiceId, optionId, custom, auto));
+    this.chain = run;
+    return run;
+  }
+
+  private async applyResolve(choiceId: string, optionId: string | undefined, custom: string | undefined, auto: boolean): Promise<void> {
     const { ctx } = this;
     const p = this.pending.get(choiceId);
     if (!p) return;
@@ -67,6 +76,7 @@ export class Decisions {
       if (![...this.pending.values()].some((q) => q.taskIds.includes(id))) ctx.scheduler.held.delete(id);
     }
     ctx.scheduler.kick();
+    if (!this.pending.size) this.onSettled?.();
   }
 
   stop(): void { for (const p of this.pending.values()) if (p.timer) clearTimeout(p.timer); this.pending.clear(); }

@@ -1,0 +1,95 @@
+import { Fragment, useMemo, useState } from 'react';
+import { ROLES, type ModuleInfo, type ModuleStatus, type ProjectProgress, type Task } from '@gooma/shared';
+import { Check, ChevronDown, ChevronRight, ChevronUp, FileText, X } from 'lucide-react';
+import { PHASES, fmtMin } from './format';
+
+const ST: Record<ModuleStatus, string> = { planned: 'Rejada', in_progress: 'Ishda', testing: 'Testda', done: 'Tayyor', blocked: 'Bloklangan' };
+const TST: Record<string, string> = { queued: 'Navbatda', in_progress: 'Ishda', testing: 'Testda', review: 'Tekshiruvda', done: 'Tayyor', failed: 'Xato', blocked: 'Bloklangan' };
+type Key = 'default' | 'progress' | 'remainingMin';
+
+export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectProgress | null; tasks: Task[]; onClose: () => void }) {
+  const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: 'default', dir: 1 });
+  const [open, setOpen] = useState<string | null>(null);
+  const mods = progress?.modules ?? [];
+  const rows = useMemo(() => {
+    if (sort.k === 'default') return mods;
+    return mods.slice().sort((a, b) => (a[sort.k as 'progress'] - b[sort.k as 'progress']) * sort.dir);
+  }, [mods, sort]);
+  const nameOf = (id: string) => mods.find((m) => m.id === id)?.name ?? id;
+  const toggleSort = (k: Key) => setSort((s) => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: -1 }));
+  const th = (k: Key, label: string) => (
+    <th className="sortable" onClick={() => toggleSort(k)}>{label}{sort.k === k && (sort.dir === 1 ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}</th>
+  );
+  const cur = progress ? PHASES.findIndex(([id]) => id === progress.phase) : -1;
+  const doneN = mods.filter((m) => m.status === 'done').length;
+  const sum = (f: (m: ModuleInfo) => number) => mods.reduce((a, m) => a + f(m), 0);
+
+  return (
+    <div className="pgov">
+      <div className="pghead"><h2>Loyiha progressi</h2><button className="sq" aria-label="Yopish" onClick={onClose}><X size={18} /></button></div>
+      {!progress ? (
+        <div className="pgempty">Arxitektor hali reja tuzmagan — PM ga vazifa yozing</div>
+      ) : (<>
+        <div className="stepper">
+          {PHASES.map(([id, label], i) => (
+            <div key={id} className={'step' + (i < cur || progress.phase === 'done' ? ' done' : i === cur ? ' cur' : '')}>
+              <span className="dot">{i < cur || progress.phase === 'done' ? <Check size={14} /> : i + 1}</span>{label}
+            </div>
+          ))}
+        </div>
+        <div className="cards">
+          <div className="pcard"><span className="tiny muted">Umumiy progress</span><b className="big">{Math.round(progress.progress)}%</b>
+            <div className="bar"><i className="used" style={{ width: progress.progress + '%' }} /></div></div>
+          <div className="pcard"><span className="tiny muted">Sarflandi</span><b>{fmtMin(progress.spentMin)}</b></div>
+          <div className="pcard"><span className="tiny muted">Qoldi (taxminan)</span><b>~{fmtMin(progress.remainingMin)}</b></div>
+          <div className="pcard"><span className="tiny muted">Modullar</span><b>{doneN} / {mods.length}</b>
+            {progress.architectureDoc && <span className="tiny doclink mono"><FileText size={13} />{progress.architectureDoc}</span>}</div>
+        </div>
+        <div className="twrap">
+          <table className="mtable">
+            <thead><tr>
+              <th>Modul</th><th>Qatlam</th><th>Mas’ul</th><th>Holat</th><th>Hozir nima qilinyapti</th>
+              {th('progress', 'Bajarildi')}<th>Vazifalar</th><th>Sarflandi</th>{th('remainingMin', 'Qoldi')}<th>Bog‘liq</th>
+            </tr></thead>
+            <tbody>
+              {rows.map((m) => {
+                const role = ROLES[m.ownerRole];
+                const isOpen = open === m.id;
+                const mt = tasks.filter((t) => t.moduleId === m.id);
+                return (
+                  <Fragment key={m.id}>
+                    <tr className={'mrow' + (isOpen ? ' open' : '')} onClick={() => setOpen(isOpen ? null : m.id)}>
+                      <td><div className="mname">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<div><b>{m.name}</b><div className="tiny muted">{m.description}</div></div></div></td>
+                      <td><span className="chip">{m.layer}</span></td>
+                      <td><span className="rdot" style={{ background: role?.color }} />{role?.title ?? m.ownerRole}</td>
+                      <td><span className={'chip st-' + m.status}>{ST[m.status]}</span></td>
+                      <td className={m.current ? '' : 'muted'}>{m.current ?? '—'}</td>
+                      <td><div className="pcell"><div className="bar thin"><i className={'used' + (m.status === 'done' ? ' done' : '')} style={{ width: m.progress + '%' }} /></div><span className="tiny">{Math.round(m.progress)}%</span></div></td>
+                      <td>{m.tasksDone}/{m.tasksTotal}</td>
+                      <td>{fmtMin(m.spentMin)}</td><td>{fmtMin(m.remainingMin)}</td>
+                      <td className="tiny">{m.dependsOn.length ? m.dependsOn.map(nameOf).join(', ') : <span className="muted">—</span>}</td>
+                    </tr>
+                    {isOpen && (
+                      <tr className="mtasks"><td colSpan={10}>
+                        {mt.length === 0 ? <span className="tiny muted">Bu modulda vazifalar hali yo‘q</span> : mt.map((t) => (
+                          <div className="trow" key={t.id}><span>{t.title}</span><span className="chip">{TST[t.status] ?? t.status}</span>
+                            <div className="bar thin"><i className={'used ' + t.status} style={{ width: t.progress + '%' }} /></div><span className="tiny">{t.progress}%</span></div>
+                        ))}
+                      </td></tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+            <tfoot><tr>
+              <td colSpan={5}><b>Jami</b></td>
+              <td><b>{Math.round(progress.progress)}%</b></td>
+              <td><b>{sum((m) => m.tasksDone)}/{sum((m) => m.tasksTotal)}</b></td>
+              <td><b>{fmtMin(sum((m) => m.spentMin))}</b></td><td><b>{fmtMin(sum((m) => m.remainingMin))}</b></td><td />
+            </tr></tfoot>
+          </table>
+        </div>
+      </>)}
+    </div>
+  );
+}

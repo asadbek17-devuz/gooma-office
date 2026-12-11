@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pause, Play, Send, Monitor, Sparkles, Check, Lock, Settings, X } from 'lucide-react';
+import { createOffice, type OfficeHandle } from '@gooma/office';
+import { LOGO_OO_PATH, type AgentInfo, type OfficeEvent, type PmChoice, type PmReport, type ProjectProgress } from '@gooma/shared';
+import { useRemote } from './connection';
+
+type Feed = { at: string; who: string; text: string; color?: string };
+const PHASE: Record<string, string> = { planning: 'Rejalash', architecture: 'Arxitektura', building: 'Qurilish', testing: 'Test', done: 'Tayyor' };
+
+function Logo() {
+  return (
+    <div className="logo" aria-label="gooma">
+      <span>g</span>
+      <svg viewBox="0 0 120 60" width="34" height="17"><path d={LOGO_OO_PATH} fill="none" stroke="#FF5A1F" strokeWidth="11" strokeLinejoin="round" /></svg>
+      <span>ma</span>
+    </div>
+  );
+}
+
+export function App() {
+  const [pid, setPid] = useState<string | null>(null);
+  const [feed, setFeed] = useState<Feed[]>([]);
+  const [report, setReport] = useState<PmReport | null>(null);
+  const [choice, setChoice] = useState<PmChoice | null>(null);
+  const [progress, setProgress] = useState<ProjectProgress | null>(null);
+  const [logs, setLogs] = useState<Record<string, string[]>>({});
+  const [agents, setAgents] = useState<Record<string, AgentInfo>>({});
+  const [sel, setSel] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [custom, setCustom] = useState('');
+  const [settings, setSettings] = useState(false);
+  const office = useRef<OfficeHandle | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const pidRef = useRef<string | null>(null);
+  pidRef.current = pid;
+
+  const apply = useCallback((e: OfficeEvent) => {
+    office.current?.dispatch(e);
+    switch (e.type) {
+      case 'feed': setFeed((f) => [...f.slice(-80), e]); break;
+      case 'report': if (!pidRef.current || e.report.projectId === pidRef.current) setReport(e.report); break;
+      case 'pm.options': if (!pidRef.current || e.projectId === pidRef.current) setChoice(e.choice); break;
+      case 'progress': if (!pidRef.current || e.progress.projectId === pidRef.current) setProgress(e.progress); break;
+      case 'agent.spawned': setAgents((a) => ({ ...a, [e.agent.id]: e.agent })); break;
+      case 'agent.removed': setAgents((a) => { const n = { ...a }; delete n[e.agentId]; return n; }); break;
+      case 'agent.log': setLogs((l) => ({ ...l, [e.agentId]: [...(l[e.agentId] ?? []).slice(-7), e.text] })); break;
+    }
+  }, []);
+  const buffer = useRef<OfficeEvent[]>([]);
+  const onEvent = useCallback((e: OfficeEvent) => { if (office.current) apply(e); else buffer.current.push(e); }, [apply]);
+  const onReady = useCallback((h: OfficeEvent[]) => { for (const e of h) onEvent(e); }, [onEvent]);
+  const { online, secure, projects, error, send, forget } = useRemote(onEvent, onReady);
+
+  useEffect(() => { if (!pid && projects.length) setPid(projects[0].id); }, [projects, pid]);
+  useEffect(() => {
+    let h: OfficeHandle | undefined, dead = false;
+    createOffice(box.current!).then((o) => {
+      if (dead) { o.destroy(); return; }
+      h = o; office.current = o;
+      o.onAgentClick((id) => setSel(id));
+      const b = buffer.current; buffer.current = []; b.forEach(apply);
+    });
+    return () => { dead = true; office.current = null; h?.destroy(); };
+  }, [apply]);
+
+  const project = projects.find((p) => p.id === pid);
+  const paused = project?.status === 'paused';
+  const toggle = () => { if (!pid) return; send({ type: paused ? 'project.resume' : 'project.pause', projectId: pid }); };
+  const prompt = () => { if (!pid || !text.trim()) return; send({ type: 'user.prompt', projectId: pid, text: text.trim() }); setFeed((f) => [...f, { at: new Date().toISOString(), who: 'Siz', text: text.trim() }]); setText(''); };
+  const choose = (optionId?: string, c?: string) => { if (!pid || !choice) return; send({ type: 'pm.choose', projectId: pid, choiceId: choice.id, optionId, custom: c }); setChoice(null); setCustom(''); };
+  const selLog = useMemo(() => (sel ? logs[sel] ?? [] : []), [sel, logs]);
+
+  return (
+    <div className="app">
+      <header>
+        <Logo />
+        <div className={`status ${online ? 'on' : 'off'}`}><Monitor size={14} />{online ? 'Kompyuter ulangan' : 'Ulanmagan'}</div>
+        {secure && <div className="secure"><Lock size={13} />Shifrlangan ulanish</div>}
+        <button className="icon gear" aria-label="Sozlamalar" onClick={() => setSettings(true)}><Settings size={16} /></button>
+      </header>
+      {settings && (
+        <div className="modal" onClick={() => setSettings(false)}>
+          <div className="panel" onClick={(e) => e.stopPropagation()}>
+            <div className="between"><h3>Sozlamalar</h3><button className="icon" aria-label="Yopish" onClick={() => setSettings(false)}><X size={16} /></button></div>
+            <p className="dim">{secure ? 'Ulanish uchdan-uchga shifrlangan.' : 'Hozir ulanmagan.'}</p>
+            <button className="danger" onClick={() => { if (confirm('Bu qurilma kompyuterdan uziladi. Davom etasizmi?')) { forget(); setSettings(false); } }}>Ulanishni o‘chirish</button>
+          </div>
+        </div>
+      )}
+      {error && <div className="err">{error}</div>}
+      <div className="chips">
+        {projects.map((p) => <button key={p.id} className={p.id === pid ? 'chip on' : 'chip'} onClick={() => { setPid(p.id); setProgress(null); setChoice(null); setReport(null); }}>{p.name}</button>)}
+        {pid && <button className="chip ctl" onClick={toggle}>{paused ? <><Play size={14} />Davom</> : <><Pause size={14} />Pauza</>}</button>}
+      </div>
+
+      {report && (
+        <section className="card orange">
+          <h3><Sparkles size={15} />PM hisoboti</h3>
+          <ul>{report.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+          {report.needsFromUser.length > 0 && <><b>Sizdan kerak:</b><ul>{report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
+        </section>
+      )}
+
+      {choice && (
+        <section className="card">
+          <h3>{choice.question}</h3>
+          {choice.options.map((o) => (
+            <button key={o.id} className="opt" onClick={() => choose(o.id)}>
+              <div><b>{o.title}</b>{o.recommended && <span className="tag">Tavsiya</span>}</div>
+              <small>{o.detail}</small>
+            </button>
+          ))}
+          <p className="advice">{choice.advice}</p>
+          {choice.allowCustom && (
+            <div className="row"><input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="Boshqa javob..." />
+              <button className="icon" disabled={!custom.trim()} onClick={() => choose(undefined, custom.trim())}><Check size={18} /></button></div>
+          )}
+        </section>
+      )}
+
+      {progress && (
+        <section className="card">
+          <div className="between"><h3>{PHASE[progress.phase] ?? progress.phase}</h3><b className="pct">{Math.round(progress.progress)}%</b></div>
+          <div className="bar"><i style={{ width: `${progress.progress}%` }} /></div>
+          <small>Sarflandi {progress.spentMin} daq · Qoldi ~{progress.remainingMin} daq</small>
+          <div className="mods">{progress.modules.map((m) => (
+            <div key={m.id} className="mod"><div className="between"><span>{m.name}</span><small>{m.progress}%</small></div><div className="bar thin"><i style={{ width: `${m.progress}%` }} /></div></div>
+          ))}</div>
+        </section>
+      )}
+
+      <section className="office">
+        <div ref={box} className="stage" />
+        {sel && (
+          <div className="sheet" onClick={() => setSel(null)}>
+            <b>{agents[sel]?.name ?? sel}</b>
+            {selLog.length ? selLog.map((l, i) => <div key={i}>{l}</div>) : <div className="dim">Hozircha yozuv yo‘q</div>}
+          </div>
+        )}
+      </section>
+
+      <section className="chat">
+        {feed.slice(-30).map((f, i) => <div key={i} className="msg"><b style={{ color: f.color ?? '#FF5A1F' }}>{f.who}</b> {f.text}</div>)}
+      </section>
+
+      <form className="input" onSubmit={(e) => { e.preventDefault(); prompt(); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="PM ga yozing..." enterKeyHint="send" />
+        <button className="icon" disabled={!text.trim() || !online}><Send size={18} /></button>
+      </form>
+    </div>
+  );
+}

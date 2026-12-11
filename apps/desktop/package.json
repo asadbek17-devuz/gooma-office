@@ -6,26 +6,40 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc -p . --noEmit"
+    "typecheck": "tsc -p . --noEmit",
+    "dist:linux": "node scripts/build.mjs && electron-builder --linux --publish never",
+    "dist:win": "node scripts/build.mjs && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
+    "@gooma/auth": "workspace:*",
+    "@gooma/remote": "workspace:*",
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0"
+  },
+  "devDependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
     "@fontsource/rubik": "^5.3.1",
     "@gooma/engine": "workspace:*",
     "@gooma/office": "workspace:*",
     "@gooma/shared": "workspace:*",
-    "lucide-react": "^1.90.0",
-    "react": "^19",
-    "react-dom": "^19"
-  },
-  "devDependencies": {
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "electron": "^39",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.25",
+    "lucide-react": "^1.90.0",
+    "react": "^19",
+    "react-dom": "^19",
     "vite": "^6"
-  }
+  },
+  "description": "gooma — AI ofis",
+  "author": {
+    "name": "gooma",
+    "email": "hello@gooma.uz"
+  },
+  "homepage": "https://gooma.uz"
 }

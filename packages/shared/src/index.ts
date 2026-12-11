@@ -4,6 +4,7 @@
 // ───────────── Rollar ─────────────
 export type RoleId =
   | 'pm'
+  | 'architect'
   | 'frontend'
   | 'backend'
   | 'integration'
@@ -23,7 +24,7 @@ export const MODEL_IDS: Record<ModelTier, string> = {
   haiku: 'claude-haiku-5-5',
 };
 
-export type RoomId = 'dev' | 'pm' | 'reception' | 'server' | 'security' | 'testlab' | 'library';
+export type RoomId = 'dev' | 'pm' | 'architecture' | 'reception' | 'server' | 'security' | 'testlab' | 'library';
 
 export interface RoleDef {
   id: RoleId;
@@ -41,6 +42,7 @@ export interface RoleDef {
 
 export const ROLES: Record<RoleId, RoleDef> = {
   pm: { id: 'pm', title: 'PM', short: 'PM', model: 'opus', room: 'pm', color: '#FF5A1F', min: 1, max: 1, defaultCount: 1, locked: true, description: 'Promptlarni yozadi, ishni taqsimlaydi, hisobot beradi' },
+  architect: { id: 'architect', title: 'Arxitektor', short: 'ARX', model: 'opus', room: 'architecture', color: '#E8D5B0', min: 0, max: 1, defaultCount: 1, description: 'Avval to‘liq arxitektura va modullarni rejalaydi, keyin dasturchilarga beradi' },
   frontend: { id: 'frontend', title: 'Frontend dasturchi', short: 'FE', model: 'sonnet', room: 'dev', color: '#FF8A5C', min: 0, max: 9, defaultCount: 2, description: 'Interfeys, sahifalar, komponentlar' },
   backend: { id: 'backend', title: 'Backend dasturchi', short: 'BE', model: 'sonnet', room: 'dev', color: '#FFC861', min: 0, max: 9, defaultCount: 2, description: 'API, biznes mantiq, PostgreSQL' },
   integration: { id: 'integration', title: 'Integratsiya', short: 'INT', model: 'sonnet', room: 'dev', color: '#F2F2F2', min: 0, max: 3, defaultCount: 1, description: 'Kodni birlashtiradi, merge qiladi' },
@@ -80,6 +82,7 @@ export type TaskStatus = 'queued' | 'in_progress' | 'testing' | 'review' | 'done
 export interface Task {
   id: string;
   projectId: string;
+  moduleId?: string; // qaysi modulga tegishli
   title: string;
   role: RoleId; // qaysi rol bajaradi
   assigneeId?: string;
@@ -126,6 +129,36 @@ export interface PmReport {
   markdownPath: string; // docs/reports/...
 }
 
+// ───────────── Modullar va progress ─────────────
+// Arxitektor loyihani modullarga bo'ladi; har modulning progressi va vaqt bahosi kuzatiladi.
+export type ModuleStatus = 'planned' | 'in_progress' | 'testing' | 'done' | 'blocked';
+export interface ModuleInfo {
+  id: string;
+  projectId: string;
+  name: string; // "To'lov (Click)"
+  description: string;
+  layer: string; // "UI" | "API" | "Baza" | "Infra" | ...
+  ownerRole: RoleId;
+  status: ModuleStatus;
+  progress: number; // 0..100 (bajarilgan vazifalar og'irligi bo'yicha)
+  tasksDone: number;
+  tasksTotal: number;
+  current?: string; // hozir nima qilinyapti
+  estimateMin: number; // arxitektor bahosi, daqiqa
+  spentMin: number; // sarflangan vaqt
+  remainingMin: number; // qolgan vaqt bahosi (real tezlik bo'yicha yangilanadi)
+  dependsOn: string[]; // boshqa modul id lari
+}
+export interface ProjectProgress {
+  projectId: string;
+  phase: 'planning' | 'architecture' | 'building' | 'testing' | 'done';
+  progress: number; // 0..100 umumiy
+  spentMin: number;
+  remainingMin: number;
+  modules: ModuleInfo[];
+  architectureDoc?: string; // docs/ARXITEKTURA.md yo'li
+}
+
 // ───────────── Hodisalar (engine → UI) ─────────────
 export type OfficeEvent =
   | { type: 'agent.spawned'; agent: AgentInfo }
@@ -139,6 +172,7 @@ export type OfficeEvent =
   | { type: 'usage'; usage: UsageStats }
   | { type: 'report'; report: PmReport }
   | { type: 'memory.read'; agentId: string; file: string; pct: number } // LOYIHA.md o'qish jarayoni
+  | { type: 'progress'; progress: ProjectProgress } // modullar jadvali, umumiy progress
   | { type: 'pm.options'; projectId: string; choice: PmChoice } // PM variantlar va maslahat beradi
   | { type: 'error'; message: string };
 
@@ -157,6 +191,22 @@ export interface PmChoice {
   allowCustom: boolean; // "boshqa" deb o'zi yozishi mumkin
 }
 
+// Bir nechta loyiha parallel ishlaganda: engine har hodisaga projectId qo'shadi,
+// UI ochiq ofisga tegishlisini ko'rsatadi, Loyihalar ekrani esa hammasini jamlaydi.
+export type ScopedEvent = OfficeEvent & { projectId?: string };
+
+// Loyihalar ekranidagi jonli karta uchun qisqa holat
+export interface ProjectLiveStatus {
+  projectId: string;
+  phase: ProjectProgress['phase'];
+  progress: number;
+  remainingMin: number;
+  activeAgents: number;
+  totalAgents: number;
+  lastActivity?: string; // oxirgi feed satri
+  needsUser: number; // PM javob kutayotgan savollar soni
+}
+
 // ───────────── Buyruqlar (UI → engine) ─────────────
 export type EngineCommand =
   | { type: 'user.prompt'; projectId: string; text: string }
@@ -164,6 +214,8 @@ export type EngineCommand =
   | { type: 'project.create'; name: string; path: string; team: TeamConfig }
   | { type: 'project.pause'; projectId: string }
   | { type: 'project.resume'; projectId: string }
+  | { type: 'project.close'; projectId: string } // ofisni yopish (fon rejimida to'xtatmasdan)
+  | { type: 'projects.runAll' } | { type: 'projects.pauseAll' }
   | { type: 'team.update'; projectId: string; team: TeamConfig }
   | { type: 'settings.update'; projectId: string; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
   | { type: 'approval.answer'; requestId: string; approved: boolean }
@@ -179,17 +231,78 @@ export interface ApprovalRequest {
 
 // Electron preload orqali renderer'ga beriladigan API
 export interface GoomaBridge {
+  users?: UserAuthBridge; // gooma foydalanuvchilari (login/parol, shifrlash)
   send(cmd: EngineCommand): Promise<void>;
-  onEvent(cb: (e: OfficeEvent) => void): () => void;
+  onEvent(cb: (e: ScopedEvent) => void): () => void; // e.projectId — qaysi loyihaga tegishli
   onApproval(cb: (r: ApprovalRequest) => void): () => void;
   listProjects(): Promise<Project[]>;
   auth: {
     status(): Promise<{ loggedIn: boolean; account?: string }>;
     login(): Promise<{ ok: boolean; error?: string }>;
   };
+  // Ichki Neovim (faqat Linux). Mock bridge'da yo'q.
+  nvim?: {
+    available(): Promise<boolean>;
+    /** PTY id; tashqi terminal ochilsa 'external' */
+    open(cwd: string): Promise<string>;
+    write(id: string, data: string): void;
+    resize(id: string, cols: number, rows: number): void;
+    close(id: string): void;
+    onData(cb: (id: string, data: string) => void): () => void;
+    onExit(cb: (id: string, code: number) => void): () => void;
+  };
+  // Telefondan boshqarish (faqat Electron). Mock bridge'da yo'q.
+  remote?: {
+    status(): Promise<RemoteStatus>;
+    start(): Promise<RemoteStatus>;
+    stop(): Promise<void>;
+    rotate(): Promise<RemoteStatus>;
+  };
 }
+export interface RemoteStatus { running: boolean; url?: string; pairingUrl?: string; qrDataUrl?: string; clients?: number }
 
 // ───────────── Brend ─────────────
 // Logodagi "oo" — ikkita aniq yumaloq ilmoqli cheksizlik belgisi (viewBox 0 0 120 60, stroke 11).
 export const LOGO_OO_PATH = 'M50.2 17.8A19.5 19.5 0 1 0 50.2 42.2L69.8 17.8A19.5 19.5 0 1 1 69.8 42.2Z';
 export const BRAND_ORANGE = '#FF5A1F';
+
+// ───────────── Foydalanuvchilar va xavfsizlik ─────────────
+// Bitta kompyuterni bir necha kishi ishlatadi: har kim login/parol bilan faqat O'Z loyihalariga kiradi.
+// Parol: scrypt bilan xeshlanadi (hech qachon ochiq saqlanmaydi).
+// Shifrlash: har foydalanuvchining tasodifiy ma'lumot kaliti (DEK, AES-256-GCM) bor; DEK paroldan
+// scrypt bilan olingan kalit bilan o'ralib saqlanadi va faqat login paytida xotirada ochiladi.
+// Bazadagi maxfiy maydonlar (promptlar, feed, hisobotlar, loglar, qarorlar, telefon tokeni) shifrlangan.
+// Claude akkaunti ham har foydalanuvchiga alohida: CLAUDE_CONFIG_DIR = <userData>/users/<id>/claude.
+export interface UserPublic {
+  id: string;
+  username: string;
+  displayName: string;
+  createdAt: string;
+  lastLoginAt?: string;
+}
+
+export interface AuthResult {
+  ok: boolean;
+  user?: UserPublic;
+  error?: string; // "Login yoki parol noto'g'ri", "Juda ko'p urinish — 5 daqiqadan keyin"
+}
+
+export interface UserAuthBridge {
+  hasUsers(): Promise<boolean>; // birinchi ishga tushirishda — ro'yxatdan o'tish ekrani
+  register(username: string, displayName: string, password: string): Promise<AuthResult>;
+  login(username: string, password: string): Promise<AuthResult>;
+  logout(): Promise<void>; // kalitlar xotiradan o'chiriladi, engine to'xtatiladi
+  current(): Promise<UserPublic | null>;
+  changePassword(oldPassword: string, newPassword: string): Promise<AuthResult>;
+  lock(): Promise<void>; // ekranni qulflash (parol qayta so'raladi), agentlar ishlashda davom etadi
+}
+
+// Parol talablari (UI va server bir xil tekshiradi)
+export const PASSWORD_MIN_LENGTH = 10;
+export function passwordProblems(pw: string): string[] {
+  const p: string[] = [];
+  if (pw.length < PASSWORD_MIN_LENGTH) p.push(`Kamida ${PASSWORD_MIN_LENGTH} ta belgi`);
+  if (!/[a-zа-я]/i.test(pw)) p.push('Kamida bitta harf');
+  if (!/\d/.test(pw)) p.push('Kamida bitta raqam');
+  return p;
+}

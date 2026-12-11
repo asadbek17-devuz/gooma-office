@@ -10,8 +10,8 @@ export interface RunSpec {
   permission: PermissionMode;
   sessionId?: string;
   role: RoleId;
-  purpose: 'plan' | 'task' | 'memory' | 'report';
-  meta?: { team?: TeamConfig; title?: string };
+  purpose: 'plan' | 'task' | 'memory' | 'report' | 'architecture';
+  meta?: { team?: TeamConfig; title?: string; request?: string };
 }
 export interface Usage { input: number; output: number; cacheRead: number }
 export type RunEvent =
@@ -61,10 +61,10 @@ export function parseLine(line: string): RunEvent[] {
   return out;
 }
 
-export function createClaudeRunner(bin = 'claude'): Runner {
+export function createClaudeRunner(bin = 'claude', extraEnv?: Record<string, string>): Runner {
   return {
     async *run(spec, signal) {
-      const child = spawn(bin, buildArgs(spec), { cwd: spec.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(bin, buildArgs(spec), { cwd: spec.cwd, env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
       let stderr = ''; let spawnErr: Error | undefined; let gotResult = false;
       child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
       child.on('error', (e) => { spawnErr = e; });

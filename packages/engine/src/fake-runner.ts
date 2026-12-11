@@ -25,7 +25,23 @@ function planJson(spec: RunSpec): string {
   return '```json\n' + JSON.stringify({ tasks, questions: [], choices }) + '\n```';
 }
 
+function architectJson(spec: RunSpec): string {
+  const decisions = (spec.prompt.match(/^- .+ -> .+$/gm) ?? []).join('\n');
+  const note = decisions ? `\n\nFoydalanuvchi qarorlari:\n${decisions}` : '';
+  const t = (title: string, role: RoleId, estimateMin: number, dependsOn: (number | string)[] = [], extra = '') => ({ title, role, estimateMin, dependsOn, prompt: `${title}. Maqsad, fayllar va qabul mezonlari arxitektura hujjatiga mos.${extra}${note}` });
+  const modules = [
+    { name: 'Mahsulotlar katalogi (UI)', description: 'Mahsulotlar ro\u2018yxati, filtr va qidiruv sahifalari', layer: 'UI', ownerRole: 'frontend', estimateMin: 45, dependsOn: [4], tasks: [t('Katalog sahifasi', 'frontend', 25), t('Filtr va qidiruv', 'frontend', 20, [0])] },
+    { name: 'Savat', description: 'Savat holati va sahifasi', layer: 'UI', ownerRole: 'frontend', estimateMin: 30, dependsOn: [0], tasks: [t('Savat holati', 'frontend', 15), t('Savat sahifasi', 'frontend', 15, [0])] },
+    { name: 'To\u2018lov (Click)', description: 'Click orqali to\u2018lov qabul qilish', layer: 'API', ownerRole: 'backend', estimateMin: 40, dependsOn: [1, 3], tasks: [t('Click integratsiyasi', 'backend', 25), t('To\u2018lov formasi', 'frontend', 15, ['m3.t0'])] },
+    { name: 'Buyurtmalar API', description: 'Buyurtma yaratish va holatini kuzatish endpointlari', layer: 'API', ownerRole: 'backend', estimateMin: 50, dependsOn: [4], tasks: [t('Buyurtma endpointlari', 'backend', 30), t('Buyurtma validatsiyasi', 'backend', 20, [0])] },
+    { name: 'Baza sxemasi', description: 'PostgreSQL jadvallari va migratsiyalar', layer: 'Baza', ownerRole: 'backend', estimateMin: 30, dependsOn: [], tasks: [t('Sxema loyihalash', 'backend', 10), t('Migratsiyalar va seed', 'backend', 20, [0])] },
+    { name: 'Deploy', description: 'Docker va CI/CD', layer: 'Infra', ownerRole: 'server', estimateMin: 25, dependsOn: [2], tasks: [t('Docker va CI', 'server', 25)] },
+  ];
+  return '```json\n' + JSON.stringify({ modules }) + '\n```';
+}
+
 function fakeText(spec: RunSpec): string {
+  if (spec.purpose === 'architecture') return architectJson(spec);
   if (spec.purpose === 'plan') return planJson(spec);
   if (spec.purpose === 'report') return JSON.stringify({ summary: ['Vazifalar bajarilmoqda (dry-run)', 'Jamoa rejadagidek ishlayapti'], needsFromUser: [] });
   if (spec.purpose === 'memory') {
@@ -36,13 +52,20 @@ function fakeText(spec: RunSpec): string {
   return `Bajarildi: ${spec.meta?.title ?? 'vazifa'}. Fayllar yangilandi, xatolar yo'q.`;
 }
 
-export function createFakeRunner(delayMs = 5): Runner {
+/** Sinov uchun: har bir run() chaqiruvida claudeEnv shu massivga yoziladi. */
+export const fakeRunEnvs: Record<string, string>[] = [];
+export function createFakeRunner(delayMs = 5, claudeEnv?: Record<string, string>): Runner {
   return {
     async *run(spec, signal): AsyncGenerator<RunEvent> {
+      if (claudeEnv) fakeRunEnvs.push({ ...claudeEnv });
       const sid = spec.sessionId ?? 'fake-' + createHash('sha1').update(spec.role + spec.prompt + Math.random()).digest('hex').slice(0, 10);
       yield { kind: 'session', sessionId: sid };
       let turns = 1;
-      if (spec.purpose === 'task') {
+      if (spec.purpose === 'architecture') {
+        yield { kind: 'text', text: 'Arxitekturani loyihalayapman.' }; await sleep(delayMs);
+        yield { kind: 'tool', name: 'Read', input: { file_path: 'docs/LOYIHA.md' } }; turns++; await sleep(delayMs);
+        yield { kind: 'tool', name: 'Write', input: { file_path: 'docs/ARXITEKTURA.md' } }; turns++; await sleep(delayMs);
+      } else if (spec.purpose === 'task') {
         yield { kind: 'text', text: `${ROLES[spec.role].title}: vazifani boshladim.` }; await sleep(delayMs);
         yield { kind: 'tool', name: 'Read', input: { file_path: 'docs/LOYIHA.md' } }; turns++; await sleep(delayMs);
         if (spec.role === 'tester') {
@@ -50,9 +73,9 @@ export function createFakeRunner(delayMs = 5): Runner {
         } else if (spec.role === 'security') {
           yield { kind: 'tool', name: 'Grep', input: { pattern: 'password|secret' } }; turns++;
         } else {
-          for (const f of FILES[spec.role] ?? ['README.md']) { yield { kind: 'tool', name: 'Write', input: { file_path: f } }; turns++; await sleep(delayMs); }
+          for (const f of FILES[spec.role] ?? ['README.md']) { yield { kind: 'tool', name: 'Write', input: { file_path: f } }; turns++; await sleep(delayMs * (1 + Math.random() * 3)); }
         }
-        await sleep(delayMs);
+        await sleep(delayMs * (1 + Math.random() * 4));
       } else await sleep(delayMs);
       if (signal?.aborted) return;
       const text = fakeText(spec);

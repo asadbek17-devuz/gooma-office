@@ -34,6 +34,7 @@ export class Scheduler {
   private async set(t: Task, patch: Parameters<ProjectCtx['db']['updateTask']>[1]): Promise<Task> {
     const u = (await this.ctx.db.updateTask(t.id, patch)) ?? t;
     this.ctx.emit({ type: 'task.updated', task: u });
+    this.ctx.progress.noteTask(u);
     return u;
   }
 
@@ -89,8 +90,8 @@ export class Scheduler {
     const has = (r: RoleId) => [...ctx.agents.values()].some((a) => a.info.role === r);
     let any = false;
     const mk = async (role: RoleId, title: string, prompt: string) => {
-      const t = await ctx.db.createTask({ projectId: ctx.project.id, title, role, prompt, dependsOn: [task.id] });
-      ctx.emit({ type: 'task.created', task: t }); any = true;
+      const t = await ctx.db.createTask({ projectId: ctx.project.id, title, role, prompt, dependsOn: [task.id], moduleId: task.moduleId, estimateMin: task.moduleId ? Math.max(1, Math.round(((task as any).estimateMin || 5) * 0.2)) : 0 });
+      ctx.emit({ type: 'task.created', task: t }); ctx.progress.noteTask(t); any = true;
     };
     if (has('tester')) await mk('tester', `Test: ${task.title}`, `"${task.title}" vazifasi bajarildi. O'zgarishlar uchun testlar yozing va ishga tushiring.\n\nAsl vazifa:\n${task.prompt}`);
     if (has('security')) await mk('security', `Xavfsizlik: ${task.title}`, `"${task.title}" o'zgarishlarini xavfsizlik nuqtai nazaridan tekshiring (faqat o'qing).\n\nAsl vazifa:\n${task.prompt}`);

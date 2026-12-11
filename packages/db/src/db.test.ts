@@ -23,6 +23,15 @@ describe('db', () => {
     const u = await db.updateTask(t1.id, { status: 'done', progress: 100, output: 'ok' });
     expect(u?.status).toBe('done'); expect(await db.getTaskOutput(t1.id)).toBe('ok');
     expect((await db.listTasks(p.id, 'queued')).length).toBe(1);
+    const m1 = await db.createModule({ projectId: p.id, name: 'Katalog', ownerRole: 'frontend', layer: 'UI', estimateMin: 40, position: 0 });
+    const m2 = await db.createModule({ projectId: p.id, name: 'Baza', ownerRole: 'backend', layer: 'Baza', estimateMin: 20, position: 1, dependsOn: [m1.id] });
+    const tm = await db.createTask({ projectId: p.id, title: 'm', role: 'frontend', prompt: 'x', moduleId: m1.id, estimateMin: 15 });
+    expect(tm.moduleId).toBe(m1.id); expect(tm.estimateMin).toBe(15);
+    const um = await db.updateModule(m1.id, { status: 'in_progress', progress: 42.5, current: 'Yozmoqda: a.tsx', spentMin: 3 });
+    expect(um).toMatchObject({ status: 'in_progress', progress: 42.5, current: 'Yozmoqda: a.tsx', spentMin: 3, estimateMin: 40 });
+    expect((await db.updateModule(m1.id, { current: undefined }))?.current).toBeUndefined();
+    const ms = await db.listModules(p.id);
+    expect(ms.map((x) => x.name)).toEqual(['Katalog', 'Baza']); expect(ms[1].dependsOn).toEqual([m1.id]); expect(m2.remainingMin).toBe(20);
     await db.appendFeed(p.id, 'FE-1', 'salom');
     expect((await db.listFeed(p.id))[0].text).toBe('salom');
     await db.saveReport({ id: 'r1' + p.id, projectId: p.id, at: new Date().toISOString(), summary: ['a'], needsFromUser: [], markdownPath: 'docs/reports/x.md' });

@@ -63,7 +63,7 @@ export function normalizePlan(raw: any, team: Record<string, number | undefined>
   return { tasks, questions, choices: normalizeChoices(raw, tasks.length) };
 }
 
-export async function planFromPrompt(ctx: ProjectCtx, userText: string): Promise<{ tasks: Task[]; questions: string[]; choices: (PlanChoice & { taskIds: string[] })[] }> {
+export async function planFromPrompt(ctx: ProjectCtx, userText: string, create = true): Promise<{ plan: Plan; tasks: Task[]; questions: string[]; choices: (PlanChoice & { taskIds: string[] })[] }> {
   const team = ctx.project.team;
   const comp = Object.entries(team).filter(([r, n]) => r !== 'pm' && (n ?? 0) > 0).map(([r, n]) => `${r}: ${n}`).join(', ') || "yo'q";
   const memory = ctx.saver.compress(await readMemory(ctx.project.path), budgets(ctx.project.saverMode).memory).text;
@@ -76,12 +76,18 @@ export async function planFromPrompt(ctx: ProjectCtx, userText: string): Promise
   const raw = extractJson(text);
   if (!raw) throw new Error("PM javobi JSON emas");
   const plan = normalizePlan(raw, team);
+  const { tasks: out, ids } = create ? await createPlanTasks(ctx, plan) : { tasks: [] as Task[], ids: [] as string[] };
+  const choices = plan.choices.map((c) => ({ ...c, taskIds: create ? (c.affects ?? ids.map((_, i) => i)).map((i) => ids[i]) : [] }));
+  return { plan, tasks: out, questions: plan.questions, choices };
+}
+
+/** PM rejasidagi vazifalarni bazaga yozadi (arxitektorsiz yoki arxitektor ishlamasa). */
+export async function createPlanTasks(ctx: ProjectCtx, plan: Plan): Promise<{ tasks: Task[]; ids: string[] }> {
   const ids = plan.tasks.map(() => randomUUID());
   const out: Task[] = [];
   for (let i = 0; i < plan.tasks.length; i++) {
     const p = plan.tasks[i];
-    out.push(await ctx.db.createTask({ id: ids[i], projectId: ctx.project.id, title: p.title, role: p.role, prompt: p.prompt, dependsOn: p.dependsOn.map((d) => ids[d]) }));
+    out.push(await ctx.db.createTask({ id: ids[i], projectId: ctx.project.id, title: p.title, role: p.role, prompt: p.prompt, dependsOn: p.dependsOn.map((d) => ids[d]), estimateMin: 10 }));
   }
-  const choices = plan.choices.map((c) => ({ ...c, taskIds: (c.affects ?? ids.map((_, i) => i)).map((i) => ids[i]) }));
-  return { tasks: out, questions: plan.questions, choices };
+  return { tasks: out, ids };
 }

@@ -2,7 +2,24 @@
   "name": "@gooma/mobile",
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "typecheck": "tsc -p . --noEmit" },
-  "dependencies": { "@gooma/shared": "workspace:*", "@gooma/office": "workspace:*", "react": "^19", "react-dom": "^19" },
-  "devDependencies": { "vite": "^6", "@vitejs/plugin-react": "^5", "@types/react": "^19", "@types/react-dom": "^19" }
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p . --noEmit"
+  },
+  "dependencies": {
+    "@gooma/office": "workspace:*",
+    "@gooma/shared": "workspace:*",
+    "lucide-react": "^1.90.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "tweetnacl": "^1.0.3",
+    "tweetnacl-util": "^0.15.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5",
+    "vite": "^6"
+  }
 }

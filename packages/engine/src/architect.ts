@@ -1,0 +1,166 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { ROLES, type ModuleInfo, type RoleId, type Task, type TeamConfig } from '@gooma/shared';
+import { mapRunEvent } from './events.js';
+import { readMemory } from './memory.js';
+import { extractJson, type Plan } from './pm.js';
+import { rolePrompt } from './roles.js';
+import { budgets } from './saver.js';
+import type { ProjectCtx } from './types.js';
+
+export const ARCH_DOC = 'docs/ARXITEKTURA.md';
+export interface NormTask { title: string; role: RoleId; prompt: string; estimateMin: number; deps: { m: number; t: number }[] }
+export interface NormModule { name: string; description: string; layer: string; ownerRole: RoleId; estimateMin: number; dependsOn: number[]; tasks: NormTask[] }
+
+const NOT_WORKERS: RoleId[] = ['pm', 'architect', 'secretary', 'saver'];
+const DEV_FALLBACK: RoleId[] = ['backend', 'frontend', 'mobile', 'designer', 'server', 'integration'];
+const LAYER_ROLE: Record<string, RoleId> = { ui: 'frontend', api: 'backend', baza: 'backend', infra: 'server', xavfsizlik: 'security', test: 'tester' };
+const clampMin = (v: unknown, def: number) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(480, Math.max(1, Math.round(n))) : def; };
+const asIdx = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v) : undefined);
+
+/** Arxitektor JSON'ini tozalaydi: noto'g'ri rol/bog'liqlik/sikllar tashlanadi, bo'sh modullar olib tashlanadi. */
+export function normalizeArchitecture(raw: any, team: TeamConfig): NormModule[] {
+  const avail = (r: RoleId) => (team[r] ?? 0) > 0 && !NOT_WORKERS.includes(r);
+  const rawMods: any[] = Array.isArray(raw?.modules) ? raw.modules.slice(0, 12) : [];
+  const mods: NormModule[] = []; const modMap = new Map<number, number>(); const taskMaps: Map<number, number>[] = [];
+  const rawDeps: { mod: any; tasks: any[] }[] = [];
+  rawMods.forEach((m, oi) => {
+    if (!m || typeof m.name !== 'string' || !m.name.trim()) return;
+    const layer = typeof m.layer === 'string' && m.layer.trim() ? m.layer.trim() : 'API';
+    const pick = (r: unknown): RoleId | undefined => {
+      const cands = [r, LAYER_ROLE[layer.toLowerCase()], m.ownerRole, ...DEV_FALLBACK] as RoleId[];
+      return cands.find((c) => typeof c === 'string' && c in ROLES && avail(c));
+    };
+    const tasks: NormTask[] = []; const tmap = new Map<number, number>(); const keptRaw: any[] = [];
+    (Array.isArray(m.tasks) ? m.tasks.slice(0, 8) : []).forEach((t: any, oj: number) => {
+      if (!t || typeof t.title !== 'string' || typeof t.prompt !== 'string' || !t.title.trim()) return;
+      const role = pick(t.role); if (!role) return;
+      tmap.set(oj, tasks.length); keptRaw.push(t);
+      tasks.push({ title: t.title.trim(), role, prompt: t.prompt.trim(), estimateMin: clampMin(t.estimateMin, 10), deps: [] });
+    });
+    if (!tasks.length) return;
+    const owner = pick(m.ownerRole) ?? tasks[0].role;
+    modMap.set(oi, mods.length); taskMaps.push(tmap); rawDeps.push({ mod: m, tasks: keptRaw });
+    mods.push({ name: m.name.trim(), description: typeof m.description === 'string' ? m.description.trim() : '', layer, ownerRole: owner, estimateMin: clampMin(m.estimateMin, tasks.reduce((a, t) => a + t.estimateMin, 0)), dependsOn: [], tasks });
+  });
+  // modul bog'liqliklari: sikl hosil qiladiganlari tashlanadi
+  const reach = (from: number, to: number, seen = new Set<number>()): boolean => from === to || (!seen.has(from) && (seen.add(from), mods[from].dependsOn.some((d) => reach(d, to, seen))));
+  mods.forEach((m, i) => {
+    for (const d0 of Array.isArray(rawDeps[i].mod.dependsOn) ? rawDeps[i].mod.dependsOn : []) {
+      const oi = asIdx(d0); const d = oi === undefined ? undefined : modMap.get(oi);
+      if (d === undefined || d === i || m.dependsOn.includes(d) || reach(d, i)) continue;
+      m.dependsOn.push(d);
+    }
+  });
+  const closure = (i: number, seen = new Set<number>()): Set<number> => { for (const d of mods[i].dependsOn) if (!seen.has(d)) { seen.add(d); closure(d, seen); } return seen; };
+  // vazifa bog'liqliklari: modul ichida faqat oldingilar; boshqa modulga faqat bog'liq modullar ichidan
+  mods.forEach((m, i) => {
+    const allowed = closure(i);
+    rawDeps[i].tasks.forEach((rt, j) => {
+      for (const d of Array.isArray(rt.dependsOn) ? rt.dependsOn : []) {
+        const ref = typeof d === 'string' ? d.trim().match(/^m(\d+)\.t(\d+)$/i) : null;
+        if (ref) {
+          const mi = modMap.get(Number(ref[1])); if (mi === undefined || mi === i || !allowed.has(mi)) continue;
+          const tj = taskMaps[mi].get(Number(ref[2])); if (tj !== undefined) m.tasks[j].deps.push({ m: mi, t: tj });
+        } else {
+          const tj = (() => { const x = asIdx(d); return x === undefined ? undefined : taskMaps[i].get(x); })();
+          if (tj !== undefined && tj < j && !m.tasks[j].deps.some((x) => x.m === i && x.t === tj)) m.tasks[j].deps.push({ m: i, t: tj });
+        }
+      }
+    });
+  });
+  return mods;
+}
+
+/** Arxitektura modullarini va vazifalarini bazaga yozadi (Task.moduleId bilan). */
+export async function buildFromArchitecture(ctx: ProjectCtx, mods: NormModule[]): Promise<Task[]> {
+  const pid = ctx.project.id;
+  const mids = mods.map(() => randomUUID());
+  const tids = mods.map((m) => m.tasks.map(() => randomUUID()));
+  const sinks = (mi: number) => tids[mi].filter((_, j) => !mods[mi].tasks.some((t) => t.deps.some((d) => d.m === mi && d.t === j)));
+  const base = (await ctx.db.listModules(pid)).length;
+  for (let i = 0; i < mods.length; i++) {
+    const m = mods[i];
+    const info = await ctx.db.createModule({ id: mids[i], projectId: pid, position: base + i, name: m.name, description: m.description, layer: m.layer, ownerRole: m.ownerRole, estimateMin: m.estimateMin, remainingMin: m.estimateMin, tasksTotal: m.tasks.length, dependsOn: m.dependsOn.map((d) => mids[d]) });
+    ctx.progress.addModule(info);
+  }
+  const out: Task[] = [];
+  for (let i = 0; i < mods.length; i++) {
+    for (let j = 0; j < mods[i].tasks.length; j++) {
+      const t = mods[i].tasks[j];
+      const deps = t.deps.map((d) => tids[d.m][d.t]);
+      if (!t.deps.some((d) => d.m === i)) for (const d of mods[i].dependsOn) deps.push(...sinks(d));
+      const row = await ctx.db.createTask({ id: tids[i][j], projectId: pid, moduleId: mids[i], title: t.title, role: t.role, prompt: t.prompt, dependsOn: [...new Set(deps)], estimateMin: t.estimateMin });
+      out.push(row); ctx.emit({ type: 'task.created', task: row }); ctx.progress.noteTask(row);
+    }
+  }
+  return out;
+}
+
+const LAYER_OF: Partial<Record<RoleId, string>> = { frontend: 'UI', designer: 'UI', mobile: 'UI', backend: 'API', integration: 'API', server: 'Infra', security: 'Xavfsizlik', tester: 'Test' };
+/** Arxitektorsiz (yoki u ishlamasa): PM vazifalari har rol uchun bitta modulga guruhlanadi. */
+export async function groupIntoModules(ctx: ProjectCtx, tasks: Task[]): Promise<void> {
+  const pid = ctx.project.id;
+  const roles = [...new Set(tasks.map((t) => t.role))];
+  const modOf = new Map<RoleId, string>(roles.map((r) => [r, randomUUID()]));
+  const base = (await ctx.db.listModules(pid)).length;
+  for (let i = 0; i < roles.length; i++) {
+    const r = roles[i]; const mine = tasks.filter((t) => t.role === r);
+    const deps = new Set<string>();
+    for (const t of mine) for (const d of t.dependsOn) { const dr = tasks.find((x) => x.id === d)?.role; if (dr && dr !== r) deps.add(modOf.get(dr)!); }
+    const est = mine.reduce((a, t) => a + ((t as any).estimateMin || 10), 0);
+    ctx.progress.addModule(await ctx.db.createModule({ id: modOf.get(r)!, projectId: pid, position: base + i, name: `${ROLES[r].title} ishlari`, description: ROLES[r].description, layer: LAYER_OF[r] ?? 'API', ownerRole: r, estimateMin: est, remainingMin: est, tasksTotal: mine.length, dependsOn: [...deps] }));
+  }
+  for (const t of tasks) {
+    const u = await ctx.db.updateTask(t.id, { moduleId: modOf.get(t.role), estimateMin: (t as any).estimateMin || 10 });
+    if (u) { ctx.emit({ type: 'task.updated', task: u }); ctx.progress.noteTask(u); }
+  }
+}
+
+export function architectureMd(name: string, request: string, mods: NormModule[]): string {
+  const row = (m: NormModule) => `| ${m.name} | ${m.layer} | ${ROLES[m.ownerRole].short} | ${m.estimateMin} daq | ${m.dependsOn.map((d) => mods[d].name).join(', ') || '-'} |`;
+  return `# ${name} — arxitektura\n\n## Umumiy ko‘rinish\n${request.slice(0, 600)}\n\nLoyiha ${mods.length} ta modulga bo‘lingan; har modulning o‘z chegarasi va interfeysi bor.\n\n## Modullar jadvali\n| Modul | Qatlam | Rol | Baho | Bog‘liqlik |\n|---|---|---|---|---|\n${mods.map(row).join('\n')}\n\n## Ma’lumotlar modeli\n${mods.filter((m) => /baza/i.test(m.layer)).map((m) => `- ${m.name}: ${m.description}`).join('\n') || '- (modullar tavsifiga qarang)'}\n\n## Interfeyslar/API\n${mods.map((m) => `- ${m.name}: ${m.description}`).join('\n')}\n\n## Bog‘liqliklar\n${mods.map((m) => `- ${m.name} <- ${m.dependsOn.map((d) => mods[d].name).join(', ') || 'mustaqil'}`).join('\n')}\n\n## Xavflar\n- Modullar orasidagi interfeys o‘zgarsa, bog‘liq modullar qayta ishlanadi.\n- Baholar taxminiy; haqiqiy tezlik bo‘yicha yangilanadi.\n`;
+}
+
+/** Arxitektor agentini ishga tushiradi. Muvaffaqiyatda modullar; aks holda undefined (chaqiruvchi fallback qiladi). */
+export async function runArchitecture(ctx: ProjectCtx, request: string, plan?: Plan): Promise<NormModule[] | undefined> {
+  const agent = ctx.agents.get('architect-1');
+  const proj = ctx.project;
+  const id = agent?.info.id ?? 'architect-1';
+  const set = (status: any, bubble?: string) => agent && ctx.emit({ type: 'agent.status', agentId: id, status, bubble });
+  if (agent) agent.busy = true;
+  const started = Date.now();
+  ctx.progress.setBase('architecture');
+  ctx.feed('Arxitektor', 'Loyiha arxitekturasini loyihalamoqda', ROLES.architect.color);
+  if (agent) ctx.emit({ type: 'agent.move', agentId: id, to: 'architecture' });
+  set('thinking', 'Arxitektura loyihalanmoqda…');
+  const team = proj.team;
+  const comp = Object.entries(team).filter(([r, n]) => !NOT_WORKERS.includes(r as RoleId) && (n ?? 0) > 0).map(([r, n]) => `${r}: ${n}`).join(', ');
+  const memory = ctx.saver.compress(await readMemory(proj.path), budgets(proj.saverMode).memory).text;
+  const draft = plan?.tasks.length ? `\n\nPM dastlabki vazifalari (faqat maslahat; sizning rejangiz ularni almashtiradi):\n${plan.tasks.map((t) => `- [${t.role}] ${t.title}`).join('\n')}` : '';
+  const prompt = `Foydalanuvchi so'rovi:\n"""${request}"""\n\nJamoa (rol: soni): ${comp}${draft}\n\n=== LOYIHA.md (qarorlar shu yerda) ===\n${memory}\n=== END ===\n\nTo'liq arxitekturani loyihalang va ${ARCH_DOC} faylini yozing. Keyin FAQAT qat'iy JSON qaytaring: {"modules":[{"name","description","layer","ownerRole","estimateMin","dependsOn":[modul indekslari],"tasks":[{"title","role","prompt","estimateMin","dependsOn":[...]}]}]}. 4-8 modul, har modulda 1-5 vazifa; rollar faqat jamoadagilardan; baholar daqiqada.`;
+  let text = ''; let ok = true; const usage = { input: 0, output: 0, cacheRead: 0 };
+  try {
+    for await (const ev of ctx.runner.run({ prompt, cwd: proj.path, model: 'opus', systemPrompt: rolePrompt('architect'), permission: proj.permissionMode, sessionId: agent?.sessionId, role: 'architect', purpose: 'architecture', meta: { team, title: 'Arxitektura', request } })) {
+      if (ev.kind === 'session' && agent) { agent.sessionId = ev.sessionId; agent.info.sessionId = ev.sessionId; await ctx.db.upsertAgent({ projectId: proj.id, id, role: 'architect', name: agent.info.name, sessionId: ev.sessionId }); }
+      else if (ev.kind === 'tool' && /ARXITEKTURA/i.test(JSON.stringify(ev.input))) { set('working', 'ARXITEKTURA.md yozilmoqda'); ctx.emit({ type: 'agent.log', agentId: id, text: `[${ev.name}] ARXITEKTURA.md yozilmoqda` }); }
+      else if (ev.kind === 'tool' || ev.kind === 'text') for (const e of mapRunEvent(id, ev, proj.path)) ctx.emit(e);
+      else if (ev.kind === 'result') { text = ev.text; ok = !ev.isError; usage.input = ev.usage.input; usage.output = ev.usage.output; usage.cacheRead = ev.usage.cacheRead; }
+    }
+  } catch { ok = false; }
+  await ctx.saver.record(ctx, usage);
+  const mods = ok ? normalizeArchitecture(extractJson(text), team) : [];
+  if (agent) agent.busy = false;
+  if (!mods.length) { set('error', 'Arxitektura tuzilmadi'); setTimeout(() => set('idle'), ctx.delayMs * 2).unref?.(); ctx.feed('Arxitektor', "Arxitektura rejasi o'qilmadi — PM rejasi bilan davom etamiz", ROLES.architect.color); return undefined; }
+  const file = join(proj.path, ARCH_DOC);
+  const fresh = await stat(file).then((s) => s.mtimeMs >= started - 1000 && s.size > 0, () => false);
+  if (!fresh) {
+    set('working', 'ARXITEKTURA.md yozilmoqda');
+    await mkdir(dirname(file), { recursive: true }); await writeFile(file, architectureMd(proj.name, request, mods));
+  }
+  ctx.progress.doc = ARCH_DOC;
+  set('done', 'Arxitektura tayyor!'); setTimeout(() => set('idle'), ctx.delayMs * 2).unref?.();
+  ctx.feed('Arxitektor', `Arxitektura tayyor: ${mods.length} modul, ${mods.reduce((a, m) => a + m.tasks.length, 0)} vazifa (${ARCH_DOC})`, ROLES.architect.color);
+  return mods;
+}

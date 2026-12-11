@@ -33,6 +33,14 @@ describe('office grid', () => {
     }
     for (const s of LIBRARY_SPOTS) expect(findPath(g, origin, s)).not.toBeNull();
   });
+  it('architecture room: desks, board and library split reachable', () => {
+    expect(DESK_SLOTS.architecture.length).toBe(2);
+    for (const id of ['architecture', 'library'] as const) {
+      const r = ROOMS.find((x) => x.id === id)!;
+      for (const d of r.doors) expect(findPath(g, origin, d.inside)).not.toBeNull();
+    }
+    expect(findPath(g, DESK_SLOTS.architecture[0].seat, DESK_SLOTS.dev[0].seat)).not.toBeNull();
+  });
   it('rooms are walled (path from pm to dev uses doors)', () => {
     const p = findPath(g, DESK_SLOTS.pm[0].seat, DESK_SLOTS.dev[0].seat)!;
     expect(p.length).toBeGreaterThan(1);

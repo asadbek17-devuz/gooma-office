@@ -20,6 +20,34 @@ export async function readMemory(projectPath: string): Promise<string> {
   try { return await readFile(memoryPath(projectPath), 'utf8'); } catch { return ''; }
 }
 
+const locks = new Map<string, Promise<unknown>>();
+/** LOYIHA.md ning yagona yozuvchisi: har bir yozuv navbat bilan, qulf ichida eng so'nggi holatni o'qib bajariladi. */
+export function mutateMemory(projectPath: string, name: string, fn: (doc: string) => string): Promise<string> {
+  const prev = locks.get(projectPath) ?? Promise.resolve();
+  const run = prev.catch(() => {}).then(async () => {
+    const cur = (await readMemory(projectPath)) || template(name);
+    const next = fn(cur);
+    await mkdir(dirname(memoryPath(projectPath)), { recursive: true });
+    if (next !== cur || !(await readMemory(projectPath))) await writeFile(memoryPath(projectPath), next);
+    return next;
+  });
+  locks.set(projectPath, run);
+  return run;
+}
+
+const qarorlarRe = /(## Qarorlar\n)([\s\S]*?)(?=\n## |$)/;
+/** Kotiba hujjatida Qarorlar bo'limini dvigatel egaligidagi (so'nggi) qatorlar bilan birlashtiradi. */
+export function mergeDecisions(latest: string, secretary: string): string {
+  const L = latest.match(qarorlarRe);
+  if (!L) return secretary;
+  const mine = L[2].split('\n').filter((l) => l.trim());
+  const S = secretary.match(qarorlarRe);
+  const extra = (S ? S[2].split('\n') : []).filter((l) => l.trim() && !mine.includes(l) && !l.includes('[KUTILMOQDA]') && !l.includes(' -> '));
+  const body = [...mine, ...extra].join('\n');
+  const block = `${L[1]}${body ? body + '\n' : ''}`;
+  return S ? secretary.replace(qarorlarRe, () => block) : `${secretary.trimEnd()}\n\n${block}`;
+}
+
 export const hasAllSections = (doc: string) => SECTIONS.every((s) => doc.includes(`## ${s}`));
 
 /** Agent "o'qiydi": library'ga boradi, memory.read pct hodisalari; oxirgi o'qilgan joydan davom etadi. Yangi qismni qaytaradi. */
@@ -47,8 +75,8 @@ export async function updateMemory(ctx: ProjectCtx, taskTitle: string, taskOutpu
   const doc = await readMemory(path) || template(ctx.project.name);
   const sec = [...ctx.agents.values()].find((x) => x.info.role === 'secretary' && !x.busy);
   const line = `- ${taskTitle}: ${taskOutput.replace(/\s+/g, ' ').slice(0, 160)}`;
-  const fallback = () => (doc.includes('## Holat') ? doc.replace(/## Holat\n/, `## Holat\n${line}\n`) : `${doc}\n## Holat\n${line}\n`);
-  let next = fallback();
+  const fallback = (d: string) => (d.includes('## Holat') ? d.replace(/## Holat\n/, () => `## Holat\n${line}\n`) : `${d}\n## Holat\n${line}\n`);
+  let produced = '';
   if (sec) {
     sec.busy = true;
     ctx.emit({ type: 'agent.status', agentId: sec.info.id, status: 'working', bubble: 'LOYIHA.md yangilamoqda' });
@@ -60,12 +88,12 @@ export async function updateMemory(ctx: ProjectCtx, taskTitle: string, taskOutpu
         if (ev.kind === 'result' && !ev.isError) { out = ev.text.trim(); usage.input = ev.usage.input; usage.output = ev.usage.output; usage.cacheRead = ev.usage.cacheRead; }
       }
       await ctx.saver.record(ctx, usage);
-      if (hasAllSections(out)) next = out.endsWith('\n') ? out : out + '\n';
+      if (hasAllSections(out)) produced = out.endsWith('\n') ? out : out + '\n';
     } catch { /* fallback */ } finally {
       sec.busy = false;
       ctx.emit({ type: 'agent.status', agentId: sec.info.id, status: 'idle' });
     }
   }
-  await writeFile(memoryPath(path), next);
+  await mutateMemory(path, ctx.project.name, (latest) => (produced ? mergeDecisions(latest, produced) : fallback(latest)));
   ctx.feed('Kotiba', 'LOYIHA.md yangilandi', '#F2F2F2');
 }

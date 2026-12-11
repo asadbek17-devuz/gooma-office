@@ -25,3 +25,14 @@ pnpm dev                      # GOOMA_DRY_RUN=1 — limit sarflamaydigan sinov r
 ```
 
 Hammasi lokalda ishlaydi: server sotib olish shart emas. Agentlar o‘rnatilgan `claude` CLI orqali sizning akkauntingizdan foydalanadi.
+
+## Paketlash
+
+```bash
+pnpm --filter @gooma/desktop dist:linux   # apps/desktop/release/ ichiga AppImage + .deb
+pnpm --filter @gooma/desktop dist:win     # NSIS o‘rnatuvchi (.exe), x64
+```
+
+Sozlama: `apps/desktop/electron-builder.yml`, ikonkalar: `apps/desktop/build/`. Faqat `node-pty` paketga `node_modules` sifatida kiradi (qolgani esbuild/vite bilan bundle qilinadi).
+- `.deb` uchun `fpm` kerak: Fedora’da `sudo dnf install libxcrypt-compat`.
+- Windows `.exe` ni Linux’da yig‘ish uchun `wine` kerak (`sudo dnf install wine`); aks holda Windows mashinada `pnpm --filter @gooma/desktop dist:win` ishga tushiring.
