@@ -1,0 +1,10 @@
+{
+  "name": "@gooma/office",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": { "dev": "vite demo", "typecheck": "tsc -p . --noEmit", "test": "vitest run" },
+  "dependencies": { "@gooma/shared": "workspace:*", "pixi.js": "^8" },
+  "devDependencies": { "vite": "^6", "vitest": "^3" }
+}

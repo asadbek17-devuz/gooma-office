@@ -1,0 +1,9 @@
+{
+  "name": "@gooma/desktop",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": { "dev": "node scripts/dev.mjs", "build": "node scripts/build.mjs", "typecheck": "tsc -p . --noEmit" },
+  "dependencies": { "@gooma/shared": "workspace:*", "@gooma/office": "workspace:*", "@gooma/engine": "workspace:*", "react": "^19", "react-dom": "^19" },
+  "devDependencies": { "electron": "^39", "vite": "^6", "@vitejs/plugin-react": "^5", "esbuild": "^0.25", "@types/react": "^19", "@types/react-dom": "^19", "@types/node": "^22" }
+}
