@@ -384,3 +384,8 @@ aside { position: relative; width: var(--sw, 460px); flex: none; border-left: 1p
   .drawer { right: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .tr, .spin, .fdot { animation: none; } }
+
+.rpill { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 6px; margin: 0; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--orange-2); font-size: 12px; cursor: pointer; }
+.rpill:hover { background: var(--orange-dim); }
+.slash .adot { width: 8px; height: 8px; border-radius: 50%; flex: none; align-self: center; }
+.slash li b { width: auto; min-width: 44px; }

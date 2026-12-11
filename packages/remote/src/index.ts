@@ -50,6 +50,7 @@ export function validateCommand(c: unknown): EngineCommand | null {
   if (!obj(c) || typeof c.type !== 'string') return null;
   switch (c.type) {
     case 'user.prompt': return str(c.projectId, 200) && str(c.text) && c.text.trim() ? { type: c.type, projectId: c.projectId, text: c.text } : null;
+    case 'agent.message': return str(c.projectId, 200) && str(c.agentId, 64) && c.agentId && str(c.text, 4000) && c.text.trim() ? { type: c.type, projectId: c.projectId, agentId: c.agentId, text: c.text } : null;
     case 'project.open':
     case 'project.pause':
     case 'project.resume': return str(c.projectId, 200) ? { type: c.type, projectId: c.projectId } : null;

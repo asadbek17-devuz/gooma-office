@@ -10,7 +10,7 @@ export interface RunSpec {
   permission: PermissionMode;
   sessionId?: string;
   role: RoleId;
-  purpose: 'plan' | 'task' | 'memory' | 'report' | 'architecture';
+  purpose: 'plan' | 'task' | 'memory' | 'report' | 'architecture' | 'chat';
   meta?: { team?: TeamConfig; title?: string; request?: string };
 }
 export interface Usage { input: number; output: number; cacheRead: number }

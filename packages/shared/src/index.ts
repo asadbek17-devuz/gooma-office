@@ -211,6 +211,7 @@ export interface ProjectLiveStatus {
 // ───────────── Buyruqlar (UI → engine) ─────────────
 export type EngineCommand =
   | { type: 'user.prompt'; projectId: string; text: string }
+  | { type: 'agent.message'; projectId: string; agentId: string; text: string } // PM'siz, to'g'ridan-to'g'ri bitta agentga yozish
   | { type: 'project.open'; projectId: string }
   | { type: 'project.create'; name: string; path: string; team: TeamConfig }
   | { type: 'project.pause'; projectId: string }

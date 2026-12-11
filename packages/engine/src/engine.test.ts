@@ -97,6 +97,18 @@ describe('dry-run pipeline', () => {
   });
   afterAll(async () => { await engine.db.deleteProject(pid); await engine.shutdown(); });
 
+  it('agent.message: PMsiz to\'g\'ridan-to\'g\'ri javob', async () => {
+    const before = events.length;
+    await engine.send({ type: 'project.open', projectId: pid });
+    await engine.send({ type: 'agent.message', projectId: pid, agentId: 'frontend-1', text: 'tugmani kattalashtir' });
+    await engine.idle();
+    const ev = events.slice(before);
+    expect(ev.some((e) => e.type === 'feed' && e.who === 'Siz' && e.text === 'Siz → FE-1: tugmani kattalashtir')).toBe(true);
+    expect(ev.some((e) => e.type === 'feed' && e.who === 'FE-1' && e.text.length > 20)).toBe(true);
+    expect(ev.some((e) => e.type === 'feed' && e.who === 'PM')).toBe(false);
+    expect((await engine.db.listTasks(pid)).length).toBe(0);
+  });
+
   it('PM reja → vazifalar → tester/security → hisobot', async () => {
     await engine.send({ type: 'project.open', projectId: pid });
     await engine.send({ type: 'user.prompt', projectId: pid, text: "online do'kon qil" });

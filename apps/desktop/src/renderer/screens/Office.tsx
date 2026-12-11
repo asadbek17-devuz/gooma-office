@@ -33,6 +33,8 @@ interface Props {
 export function Office({ project, limits, state, buffer, sink, paused, onTogglePause, approval, onApprovalDone, onTeam, onChoiceDone }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [drawer, setDrawer] = useState<string | null>(null);
+  const [recipient, setRecipient] = useState<string | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
   const [nvAvail, setNvAvail] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [nvOn, setNvOn] = useState(() => localStorage.getItem('gooma.nvim.enabled') !== '0');
@@ -76,7 +78,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
       handle = h;
       for (const e of buffer) h.dispatch(e);
       sink.current = (e) => h.dispatch(e);
-      offClick = h.onAgentClick(setDrawer);
+      offClick = h.onAgentClick((id) => { setDrawer(id); setRecipient(id); setFocusTick((n) => n + 1); });
       ro = new ResizeObserver(() => h.setSize(el.clientWidth, el.clientHeight));
       ro.observe(el);
     });
@@ -155,7 +157,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
             }} />
           <Terminal project={project} state={state} limits={limits} paused={paused} approval={approval}
             onTogglePause={onTogglePause} onTeam={onTeam} toast={showToast}
-            onAnswerApproval={answer} onChoiceDone={onChoiceDone} />
+            onAnswerApproval={answer} onChoiceDone={onChoiceDone} recipient={recipient} onRecipient={setRecipient} focusTick={focusTick} />
         </aside>
         {drawer && (
           <div className="drawer">

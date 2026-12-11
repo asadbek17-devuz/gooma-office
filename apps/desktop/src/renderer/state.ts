@@ -2,7 +2,7 @@ import type { ClaudeLimits, AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmRep
 
 export interface FeedItem { at: string; who: string; text: string; color?: string }
 export type TItem = { id: number; at: number } & (
-  | { k: 'user'; text: string }
+  | { k: 'user'; text: string; to?: string }
   | { k: 'say'; who: string; color?: string; text: string }
   | { k: 'tool'; agentId: string; tool: string; arg: string }
   | { k: 'res'; agentId: string; text: string; err?: boolean }
@@ -53,6 +53,8 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
     }
     case 'feed': {
       const n = { ...s, feed: [{ at: e.at, who: e.who, text: e.text, color: e.color }, ...s.feed].slice(0, 50) };
+      const dm = e.who === 'Siz' ? /^Siz → (.+?): ([\s\S]*)$/.exec(e.text) : null;
+      if (dm) return add(n, { k: 'user', text: dm[2], to: dm[1] });
       return e.who === 'Siz' ? add(n, { k: 'user', text: e.text }) : add(n, { k: 'say', who: e.who, color: e.color, text: e.text });
     }
     case 'error': return add({ ...s, feed: [{ at: new Date().toISOString(), who: 'Xato', text: e.message, color: '#ff5a5a' }, ...s.feed].slice(0, 50) }, { k: 'err', text: e.message });

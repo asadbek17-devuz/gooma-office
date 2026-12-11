@@ -53,6 +53,7 @@ function architectJson(spec: RunSpec): string {
 function fakeText(spec: RunSpec): string {
   if (spec.purpose === 'architecture') return architectJson(spec);
   if (spec.purpose === 'plan') return planJson(spec);
+  if (spec.purpose === 'chat') return `${ROLES[spec.role].title}: tushundim — "${spec.prompt.slice(0, 60)}". Hozir bajaraman (dry-run).`;
   if (spec.purpose === 'report') return JSON.stringify({ summary: ['Vazifalar bajarilmoqda (dry-run)', 'Jamoa rejadagidek ishlayapti'], needsFromUser: [] });
   if (spec.purpose === 'memory') {
     const m = spec.prompt.match(/=== LOYIHA\.md ===\n([\s\S]*?)\n=== END ===/);
@@ -82,6 +83,8 @@ export function createFakeRunner(delayMs = 5, claudeEnv?: Record<string, string>
         yield { kind: 'text', text: 'Arxitekturani loyihalayapman.' }; await sleep(delayMs);
         yield { kind: 'tool', name: 'Read', input: { file_path: 'docs/LOYIHA.md' } }; turns++; await sleep(delayMs);
         yield { kind: 'tool', name: 'Write', input: { file_path: 'docs/ARXITEKTURA.md' } }; turns++; await sleep(delayMs);
+      } else if (spec.purpose === 'chat') {
+        yield { kind: 'tool', name: 'Read', input: { file_path: 'docs/LOYIHA.md' } }; turns++; await sleep(delayMs);
       } else if (spec.purpose === 'task') {
         yield { kind: 'text', text: `${ROLES[spec.role].title}: vazifani boshladim.` }; await sleep(delayMs);
         yield { kind: 'tool', name: 'Read', input: { file_path: 'docs/LOYIHA.md' } }; turns++; await sleep(delayMs);

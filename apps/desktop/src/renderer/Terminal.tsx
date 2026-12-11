@@ -29,6 +29,7 @@ type Local =
   | { kind: 'hint'; text: string };
 type Row = { key: string; at: number; it: TItem } | { key: string; at: number; local: Local };
 
+const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
 const TASK_ST: Record<string, string> = { queued: 'navbatda', in_progress: 'ishda', testing: 'testda', review: 'tekshiruvda', done: 'tayyor', failed: 'xato', blocked: 'bloklangan' };
 
 function TaskIcon({ t }: { t: Task }) {
@@ -118,9 +119,12 @@ export interface TerminalProps {
   approval: ApprovalRequest | null;
   onTogglePause: () => void; onTeam: () => void; toast: (m: string) => void;
   onAnswerApproval: (ok: boolean) => void; onChoiceDone: (id: string, answer?: string) => void;
+  recipient: string | null; onRecipient: (id: string | null) => void; focusTick: number;
 }
 
-export function Terminal({ project, state, limits, paused, approval, onTogglePause, onTeam, toast, onAnswerApproval, onChoiceDone }: TerminalProps) {
+export function Terminal({ project, state, limits, paused, approval, onTogglePause, onTeam, toast, onAnswerApproval, onChoiceDone, recipient, onRecipient, focusTick }: TerminalProps) {
+  const [pickOpen, setPickOpen] = useState(false);
+  const [asel, setAsel] = useState(0);
   const [text, setText] = useState('');
   const [locals, setLocals] = useState<Row[]>([]);
   const [clearedAt, setClearedAt] = useState(0);
@@ -141,6 +145,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     try { hist.current.list = JSON.parse(localStorage.getItem(hkey) ?? '[]'); } catch { hist.current.list = []; }
   }, [hkey]);
   useEffect(() => { ta.current?.focus(); }, []);
+  useEffect(() => { if (focusTick) ta.current?.focus(); }, [focusTick]);
 
   const active = state.choices[0];
   useEffect(() => { setHi(Math.max(0, active?.options.findIndex((o) => o.recommended) ?? 0)); setCustom(null); }, [active?.id]);
@@ -236,9 +241,20 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     pushHist(t); setText(''); setDismissed(false); setSel(0);
     if (custom && active && active.id === custom) { pickCustom(active, t); return; }
     if (t.startsWith('/')) { run(t.slice(1).split(/\s+/)[0].toLowerCase()); return; }
+    const at = /^@(\S+)\s+([\s\S]+)$/.exec(t);
+    const byTag = at ? agentList.filter((a) => norm(a.name) === norm(at[1])) : [];
+    if (at && byTag.length === 1) { onRecipient(byTag[0].id); void bridge.send({ type: 'agent.message', projectId: project.id, agentId: byTag[0].id, text: at[2].trim() }); return; }
+    if (recipient && state.agents[recipient]) { void bridge.send({ type: 'agent.message', projectId: project.id, agentId: recipient, text: t }); return; }
     void bridge.send({ type: 'user.prompt', projectId: project.id, text: t });
   };
+  const choose = (id: string | null) => { onRecipient(id); setPickOpen(false); setAsel(0); ta.current?.focus(); };
 
+  const agentList = useMemo(() => Object.values(state.agents).filter((a) => a.role !== 'pm'), [state.agents]);
+  const atQ = text.startsWith('@') && !/\s/.test(text) ? norm(text.slice(1)) : null;
+  const aMatches = pickOpen ? agentList : atQ !== null ? agentList.filter((a) => norm(a.name).startsWith(atQ) || norm(ROLES[a.role].title).startsWith(atQ)) : [];
+  const apopup = aMatches.length > 0;
+  const aI = Math.min(asel, Math.max(0, aMatches.length - 1));
+  const rAgent = recipient ? state.agents[recipient] : undefined;
   const slashQ = text.startsWith('/') && !/\s/.test(text) ? text.slice(1).toLowerCase() : null;
   const matches = slashQ !== null && !dismissed ? COMMANDS.filter((c) => c.name.startsWith(slashQ)) : [];
   const popup = matches.length > 0;
@@ -248,6 +264,13 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     if (e.nativeEvent.isComposing) return;
     const empty = text === '';
     if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); run('tozalash'); return; }
+    if (apopup) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAsel((aI + 1) % aMatches.length); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setAsel((aI - 1 + aMatches.length) % aMatches.length); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); if (atQ !== null) setText(''); choose(aMatches[aI].id); return; }
+      if (e.key === 'Escape') { e.preventDefault(); setPickOpen(false); if (atQ !== null) setText(''); return; }
+    }
+    if (empty && recipient && (e.key === 'Escape' || e.key === 'Backspace')) { e.preventDefault(); onRecipient(null); return; }
     if (popup) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setSel((selI + 1) % matches.length); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSel((selI - 1 + matches.length) % matches.length); return; }
@@ -292,7 +315,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
   };
 
   // ── Render ──
-  const placeholder = custom ? 'Javobingizni yozing…'
+  const placeholder = rAgent ? `${rAgent.name} ga yozing…` : custom ? 'Javobingizni yozing…'
     : active ? 'Raqam yoki ↑/↓ + Enter bilan javob bering, yoki yozing'
     : paused ? 'Pauzada — davom etish uchun /davom'
     : ds.building ? 'Qo‘shimcha talab yoki savol yozing · / buyruqlar' : 'PM ga yozing — masalan: savatga promo-kod qo‘sh';
@@ -318,7 +341,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     }
     const it = row.it;
     switch (it.k) {
-      case 'user': return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.text}</span></div>;
+      case 'user': return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.to && <b className="mono">@{it.to} </b>}{it.text}</span></div>;
       case 'say': {
         const same = prev && 'it' in prev && prev.it.k === 'say' && prev.it.who === it.who;
         return <div className="say">{!same && <span className="atag" style={{ color: it.color ?? 'var(--orange-2)', borderColor: it.color ?? 'var(--orange-2)' }}>{it.who}</span>}<p>{it.text}</p></div>;
@@ -398,8 +421,22 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
             ))}
           </ul>
         )}
+        {apopup && (
+          <ul className="slash" role="listbox" aria-label="Agentlar">
+            {aMatches.map((a, i) => (
+              <li key={a.id} role="option" aria-selected={i === aI} className={i === aI ? 'on' : ''}
+                onMouseEnter={() => setAsel(i)} onMouseDown={(e) => { e.preventDefault(); if (atQ !== null) setText(''); choose(a.id); }}>
+                <i className="adot" style={{ background: ROLES[a.role].color }} /><b className="mono">{a.name}</b><span className="dim">{ROLES[a.role].title}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className={'ibox' + (custom ? ' cust' : '')}>
-          <span className="chev mono" aria-hidden>&gt;</span>
+          <button type="button" className="rpill mono" aria-haspopup="listbox" aria-expanded={pickOpen} title="Kimga yozish"
+            style={rAgent ? { color: ROLES[rAgent.role].color, borderColor: ROLES[rAgent.role].color } : undefined}
+            onMouseDown={(e) => e.preventDefault()} onClick={() => { setPickOpen((v) => !v); setAsel(0); ta.current?.focus(); }}>
+            {rAgent ? rAgent.name : 'PM'}<ChevronDown size={12} />
+          </button>
           <textarea ref={ta} rows={1} value={text} spellCheck={false} aria-label="PM ga xabar" placeholder={placeholder}
             onChange={(e) => { setText(e.target.value); setDismissed(false); setSel(0); hist.current.i = -1; }} onKeyDown={onKey} />
         </div>

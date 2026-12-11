@@ -2,6 +2,7 @@ import { createDb, type Db, type FieldCipher } from '@gooma/db';
 import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits } from '@gooma/shared';
 import { authStatus, login } from './auth.js';
 import { createClaudeRunner, type RunSpec, type Runner } from './claude-runner.js';
+import { runAgentChat } from './chat.js';
 import { runTask } from './executor.js';
 import { createFakeRunner } from './fake-runner.js';
 import { Decisions } from './decisions.js';
@@ -299,6 +300,12 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           if (await handlePrompt(ctx, cmd.text)) return;
           await runPlanning(ctx, cmd.text);
           return;
+        }
+        case 'agent.message': {
+          const ctx = await load(cmd.projectId);
+          if (!ctx.agents.has(cmd.agentId)) { ctx.emit({ type: 'error', message: `Agent topilmadi: ${cmd.agentId}` }); return; }
+          const p = runAgentChat(ctx, cmd.agentId, cmd.text).catch((e) => ctx.emit({ type: 'error', message: String(e?.message ?? e) })).finally(() => ctx.bg.delete(p));
+          ctx.bg.add(p); return;
         }
         case 'project.pause': { const c = await load(cmd.projectId); c.scheduler.paused = true; c.project = (await db.updateProject(cmd.projectId, { status: 'paused' })) ?? c.project; c.feed('Tizim', 'Loyiha to\'xtatildi'); return; }
         case 'project.resume': { const c = await load(cmd.projectId); c.scheduler.paused = false; c.project = (await db.updateProject(cmd.projectId, { status: 'running' })) ?? c.project; c.scheduler.kick(); c.feed('Tizim', 'Loyiha davom etmoqda'); return; }

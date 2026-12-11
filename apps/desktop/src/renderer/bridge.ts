@@ -109,6 +109,10 @@ function createMock(): GoomaBridge {
         projects.unshift({ id: 'p' + Date.now(), name: cmd.name, path: cmd.path, team: cmd.team, permissionMode: 'worker', saverMode: 'balanced', reportInterval: '30m', status: 'running', createdAt: t, lastActiveAt: t });
       } else if (cmd.type === 'user.prompt') {
         emit({ type: 'feed', at: new Date().toISOString(), who: 'Siz', text: cmd.text, color: '#FF5A1F', projectId: cmd.projectId });
+      } else if (cmd.type === 'agent.message') {
+        const nm = TEAM.find(([r], i) => r + '-' + (i + 1) === cmd.agentId)?.[1] ?? cmd.agentId;
+        emit({ type: 'feed', at: new Date().toISOString(), who: 'Siz', text: `Siz → ${nm}: ${cmd.text}`, color: '#F2F2F2', projectId: cmd.projectId });
+        setTimeout(() => emit({ type: 'feed', at: new Date().toISOString(), who: nm, text: `Tushundim: "${cmd.text.slice(0, 60)}". Hozir bajaraman (demo).`, color: '#5EE0D0', projectId: cmd.projectId }), 1500);
       } else if (cmd.type === 'project.pause') setSt(cmd.projectId, 'paused');
       else if (cmd.type === 'project.resume') setSt(cmd.projectId, 'running');
       else if (cmd.type === 'projects.pauseAll') setSt(null, 'paused');

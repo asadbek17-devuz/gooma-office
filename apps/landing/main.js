@@ -19,7 +19,7 @@ const DOWNLOADS = {
 
   // Versiya
   $$('[data-version]').forEach(e => (e.textContent = D.version));
-  $('#hero-meta').textContent = `v${D.version} · bepul · lokal ishlaydi`;
+  $('#hero-meta').textContent = 'Bepul · lokal ishlaydi';
   $('#dl-sub').textContent = `gooma v${D.version} — o‘zingizga mosini tanlang.`;
 
   // Havolalar
@@ -65,6 +65,7 @@ const DOWNLOADS = {
     tabs.forEach((t, k) => { t.setAttribute('aria-selected', k === i); t.tabIndex = k === i ? 0 : -1; });
     panel.setAttribute('aria-labelledby', 'tab' + i);
     title.textContent = shots[i].dataset.title; cur = i;
+    const cp = $('#shotcap'); if (cp) cp.textContent = shots[i].dataset.cap || '';
   };
   tabs.forEach((t, i) => {
     t.addEventListener('click', () => { show(i); clearInterval(timer); });
@@ -266,4 +267,102 @@ const DOWNLOADS = {
     size(); addEventListener('resize', size);
     new IntersectionObserver(es => es.forEach(e => { const on = e.isIntersecting && !document.hidden; if (on && !run) { run = true; requestAnimationFrame(frame); } else if (!on) run = false; })).observe(hero);
   }
+
+  // ===== Premium qatlam =====
+  const visObs = (el, cb, th = .15) => { if (!('IntersectionObserver' in window)) { cb(true); return; } new IntersectionObserver(es => es.forEach(e => cb(e.isIntersecting)), { threshold: th }).observe(el); };
+  const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+  const mkGate = el => { let vis = false, ws = []; visObs(el, v => { vis = v; if (v) { ws.forEach(f => f()); ws = []; } }, .25); return async () => { while (!(vis && !document.hidden)) await new Promise(r => { ws.push(r); setTimeout(r, 600); }); }; };
+
+  // Marquee
+  (() => {
+    const t = $('#trust'), box = t.parentNode;
+    t.insertAdjacentHTML('beforeend', t.innerHTML); [...t.children].slice(t.children.length / 2).forEach(c => c.setAttribute('aria-hidden', 'true'));
+    visObs(box, v => box.classList.toggle('on', v && !reduce), .01);
+  })();
+
+  // Suzuvchi chiplar parallaksi
+  (() => {
+    if (reduce || !matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+    const hero = $('#top'); let raf = 0, nx = 0, ny = 0, on = true;
+    visObs(hero, v => (on = v), .01);
+    hero.addEventListener('pointermove', e => {
+      if (!on || raf) return; nx = e.clientX / innerWidth - .5; ny = e.clientY / innerHeight - .5;
+      raf = requestAnimationFrame(() => { raf = 0; stage.style.setProperty('--mx', nx.toFixed(3)); stage.style.setProperty('--my', ny.toFixed(3)); });
+    });
+  })();
+
+  // Terminal
+  (() => {
+    const box = $('#termb'), root = $('#term');
+    const gate = mkGate(root);
+    const sl = async ms => { await gate(); await sleepMs(ms); await gate(); };
+    const add = (cls, html) => { const d = document.createElement('div'); d.className = 'tl-line ' + cls; d.innerHTML = html; box.appendChild(d); while (box.children.length > 40) box.firstChild.remove(); return d; };
+    const todos = ['Sahifa maketi', 'Tugmalar va amallar', 'Dizayn va rang', 'Testlar'];
+    const full = () => {
+      box.innerHTML = '';
+      add('t-u', '<b>&gt;</b>oddiy kalkulyator sahifa qil');
+      add('t-pm', '<span class="tag">PM</span>Qaysi turdagi kalkulyator kerak?');
+      add('t-opt sel', '1. Oddiy (+ − × ÷)  (tavsiya)'); add('t-opt', '2. Ilmiy'); add('t-opt', '3. Tarix bilan');
+      add('t-u', '<b>&gt;</b>1');
+      add('t-hd', 'Vazifalar (4/4)');
+      todos.forEach(t => add('t-todo ok', '<i></i>' + t));
+      add('t-tool', '<b>●</b> <span class="tag fe">FE-1</span><em>Write</em><span>(index.html)</span>');
+      add('t-tool', '<b>●</b> <span class="tag qa">QA-1</span><em>Bash</em><span>(npm test)</span>');
+      add('t-done', 'Tayyor! Kalkulyator sahifasi 3 fayl, 12 test o‘tdi.');
+    };
+    if (reduce) { full(); return; }
+    const type = async (el, txt, d = 38) => { for (const ch of txt) { el.firstChild.nextSibling ? 0 : 0; el.querySelector('.tx').textContent += ch; await sl(d); } };
+    const run = async () => {
+      for (;;) {
+        box.innerHTML = '';
+        const u = add('t-u', '<b>&gt;</b><span class="tx"></span><i class="t-cur"></i>');
+        await sl(500); await type(u, 'oddiy kalkulyator sahifa qil'); u.querySelector('.t-cur').remove(); await sl(700);
+        add('t-pm', '<span class="tag">PM</span>Qaysi turdagi kalkulyator kerak?'); await sl(450);
+        const o = [add('t-opt', '1. Oddiy (+ − × ÷)  (tavsiya)'), add('t-opt', '2. Ilmiy'), add('t-opt', '3. Tarix bilan')]; await sl(900);
+        o[0].classList.add('sel'); await sl(700);
+        const u2 = add('t-u', '<b>&gt;</b><span class="tx"></span><i class="t-cur"></i>'); await type(u2, '1', 120); u2.querySelector('.t-cur').remove(); await sl(700);
+        add('t-hd', 'Vazifalar'); const td = todos.map(t => add('t-todo', '<i></i>' + t)); await sl(700);
+        add('t-tool', '<b>●</b> <span class="tag fe">FE-1</span><em>Write</em><span>(index.html)</span>'); await sl(500); td[0].classList.add('ok'); await sl(500);
+        add('t-tool', '<b>●</b> <span class="tag fe">FE-1</span><em>Write</em><span>(app.js)</span>'); await sl(500); td[1].classList.add('ok'); await sl(500);
+        add('t-tool', '<b>●</b> <span class="tag fe">FE-1</span><em>Write</em><span>(style.css)</span>'); await sl(500); td[2].classList.add('ok'); await sl(500);
+        add('t-tool', '<b>●</b> <span class="tag qa">QA-1</span><em>Bash</em><span>(npm test)</span>'); await sl(900); td[3].classList.add('ok'); await sl(600);
+        add('t-done', 'Tayyor! Kalkulyator sahifasi: 3 fayl, 12 test o‘tdi.'); await sl(4200);
+      }
+    };
+    run();
+  })();
+
+  // Agentlar bilan suhbat
+  (() => {
+    const A = [
+      { n: 'PM', c: '#FF5A1F', q: 'Ro‘yxatga kirish ham kerakmi?', a: 'Ha, taklif: login va parol. Boshlaymi? Arxitektorga reja beraman.' },
+      { n: 'FE-1', c: '#7C9CFF', q: 'tugmani kattaroq va to‘q sariq qil', a: 'Tayyor. Write(src/Button.tsx) — o‘lcham 48px, rang #FF5A1F.' },
+      { n: 'BE-1', c: '#FFB020', q: 'katalog API qayerda qoldi?', a: 'Katalog API va sxema tayyor, to‘lov integratsiyasiga o‘tdim.' },
+      { n: 'QA-1', c: '#3DD6B0', q: 'savat testlari o‘tdimi?', a: '12 tadan 12 test o‘tdi. Xato topilmadi.' },
+    ];
+    const pills = $('#mpills'), cb = $('#mchatb'), fld = $('#mfield'), root = $('#mchat');
+    const gate = mkGate(root); let id = 0, cur = 0;
+    A.forEach((a, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mp'; b.setAttribute('role', 'tab'); b.style.setProperty('--c', a.c); b.innerHTML = '<i></i>@' + a.n; b.addEventListener('click', () => go(i)); pills.appendChild(b); });
+    const bub = (cls, h) => { const d = document.createElement('div'); d.className = 'bub ' + cls; d.innerHTML = h; cb.appendChild(d); return d; };
+    const sel = i => { [...pills.children].forEach((b, k) => b.setAttribute('aria-selected', k === i)); fld.textContent = '@' + A[i].n; fld.style.color = A[i].c; fld.style.background = A[i].c + '24'; };
+    const show = i => { sel(i); cb.innerHTML = ''; bub('me', '<span class="mn">@' + A[i].n + '</span>' + A[i].q); bub('ag', '<span class="who" style="color:' + A[i].c + '">' + A[i].n + '</span>' + A[i].a); };
+    const go = async i => {
+      const my = ++id; cur = i; sel(i); cb.innerHTML = '';
+      if (reduce) { show(i); return; }
+      const w = async ms => { await gate(); await sleepMs(ms); return my === id; };
+      if (!await w(300)) return; bub('me', '<span class="mn">@' + A[i].n + '</span>' + A[i].q);
+      if (!await w(900)) return; const t = bub('ag', '<span class="who" style="color:' + A[i].c + '">' + A[i].n + '</span>...');
+      if (!await w(1000)) return; t.innerHTML = '<span class="who" style="color:' + A[i].c + '">' + A[i].n + '</span>' + A[i].a;
+      if (!await w(4200)) return; go((i + 1) % A.length);
+    };
+    go(0);
+  })();
+
+  // Limit o‘lchagich
+  (() => {
+    const c = $('.b9'), n = $('#gnum'); if (!c) return;
+    if (reduce) return;
+    n.textContent = '0';
+    visObs(c, v => { if (!v || c.dataset.ran) return; c.dataset.ran = 1; const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0 - 200) / 1800); n.textContent = Math.round(45 * (1 - Math.pow(1 - Math.max(0, k), 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }, .4);
+  })();
 })();

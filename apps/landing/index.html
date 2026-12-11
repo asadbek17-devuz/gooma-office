@@ -29,16 +29,15 @@
 </header>
 <main id="main">
 <section class="hero" id="top">
-<div class="hero-grid" aria-hidden="true"></div><canvas class="fx" id="fx" aria-hidden="true"></canvas><div class="glow g1" aria-hidden="true"></div><div class="glow g2" aria-hidden="true"></div>
+<div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div><div class="noise" aria-hidden="true"></div><div class="hero-grid" aria-hidden="true"></div><canvas class="fx" id="fx" aria-hidden="true"></canvas><div class="glow g1" aria-hidden="true"></div><div class="glow g2" aria-hidden="true"></div>
 <div class="wrap hero-in">
-<p class="pill"><svg class="ic" aria-hidden="true"><use href="#i-zap"/></svg>Linux va Windows uchun</p>
 <h1>Claude agentlaringiz — <span class="hl">bitta ofisda</span></h1>
-<p class="lead">Oddiy tilda yozing. PM uni kuchli promptlarga aylantiradi, Arxitektor rejalaydi, robotlar xonalar bo‘ylab yurib loyihangizni quradi.</p>
+<p class="lead">Oddiy tilda yozing. PM uni kuchli promptlarga aylantiradi, Arxitektor rejalaydi, robotlar xonalar bo‘ylab yurib loyihangizni quradi. Istalgan agent bilan to‘g‘ridan-to‘g‘ri gaplashing.</p>
 <div class="cta">
 <a class="btn primary lg" id="hero-linux" href="#yuklab-olish" data-os="linux"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Linux uchun yuklab olish</a>
 <a class="btn ghost lg" id="hero-win" href="#yuklab-olish" data-os="windows"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Windows</a>
 </div>
-<p class="meta" id="hero-meta">v0.1.0 · bepul · lokal ishlaydi</p>
+<p class="meta" id="hero-meta">Bepul · lokal ishlaydi</p>
 <ul class="stats" aria-label="Qisqacha raqamlar">
 <li><b><span data-count="15">15</span></b><span>agent rol</span></li>
 <li><b><span data-count="6">6</span></b><span>parallel agent</span></li>
@@ -47,20 +46,21 @@
 </ul>
 <div class="stage" id="stage">
 <div class="stage-glow" aria-hidden="true"></div>
-<div class="window" id="hero-frame">
+<div class="frame"><div class="window" id="hero-frame">
 <div class="win-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="win-title">gooma — CRM tizimi</span></div>
 <div class="win-body vid">
 <video id="demo" autoplay muted loop playsinline preload="metadata" poster="assets/demo-poster.jpg" width="1280" height="720" aria-label="gooma ilovasi namoyishi: loyihalar, ofis, PM varianti va progress jadvali"><source src="assets/demo.webm" type="video/webm"></video>
 <button class="vbtn" id="vtoggle" type="button" aria-label="Videoni to‘xtatish" aria-pressed="false"><svg class="ic i-pause" aria-hidden="true"><use href="#i-pause"/></svg><svg class="ic i-play" aria-hidden="true"><use href="#i-play"/></svg></button>
 <button class="bigplay" id="bigplay" type="button" aria-label="Videoni ijro etish" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button>
 </div>
+</div></div>
+<div class="chip c1" style="--d:16"><span class="ci"><i class="cd or"></i>PM: 3 savol</span></div><div class="chip c2" style="--d:-22"><span class="ci"><i class="cd bl"></i>FE-1 · Write(app.ts)</span></div><div class="chip c3" style="--d:26"><span class="ci"><i class="cd gr"></i>Limit 45% qoldi</span></div><div class="chip c4" style="--d:-14"><span class="ci"><i class="cd gr"></i>Tayyor 100%</span></div></div>
 </div>
-</div>
-</div>
+<div class="trust" aria-label="Platformalar va afzalliklar"><ul class="trust-t" id="trust"><li>Linux</li><li>Windows</li><li>Android</li><li>iPhone</li><li>Lokal</li><li>AES-256</li><li>Claude CLI</li><li>PostgreSQL</li></ul></div>
 </section>
 
 <section class="sec-block" id="ekranlar"><div class="wrap">
-<h2>Ekranlar</h2><p class="sub-h">Ilovaning asosiy ko‘rinishlari.</p>
+<p class="eyebrow">Ekranlar</p><h2>Butun ish bir ekranda</h2><p class="sub-h">Ofis, loyihalar va progress — hammasi ilovaning o‘zida.</p>
 <div class="tabs" role="tablist" aria-label="Ilova ko‘rinishlari">
 <button role="tab" id="tab0" aria-controls="shotpanel" aria-selected="true" data-i="0">Ofis</button>
 <button role="tab" id="tab1" aria-controls="shotpanel" aria-selected="false" data-i="1">Loyihalar</button>
@@ -69,15 +69,38 @@
 <div class="window shots reveal" id="shotpanel" role="tabpanel" aria-labelledby="tab0">
 <div class="win-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="win-title" id="win-title">Ofis</span></div>
 <div class="win-body">
-<img src="assets/office.jpg" alt="gooma ofisi: robotlar xonalar orasida yuradi" width="1536" height="708" class="shot active" data-title="Ofis">
-<img src="assets/projects.jpg" alt="Parallel loyihalar ro‘yxati" width="1536" height="708" class="shot" data-title="Loyihalar" loading="lazy">
-<img src="assets/progress.jpg" alt="Progress jadvali va ETA" width="1536" height="708" class="shot" data-title="Progress" loading="lazy">
+<img src="assets/office.jpg" alt="gooma ofisi: robotlar xonalarda ishlayapti, o‘ngda PM terminali, tepada limit va ETA" width="1536" height="708" class="shot active" data-title="Ofis" data-cap="Ofis xaritasi, o‘ng tomonda Claude Code uslubidagi PM terminali: variantlar, vazifalar ro‘yxati va agentlar amallari. Tepada Limit va ETA doim ko‘rinib turadi.">
+<img src="assets/projects.jpg" alt="Parallel loyihalar ro‘yxati, limit ko‘rsatkichi va PM savollari" width="1536" height="708" class="shot" data-title="Loyihalar" data-cap="Parallel loyihalar: har birining progressi, qolgan vaqti, faol agentlari va PM javob kutayotgan savollari bitta ro‘yxatda." loading="lazy">
+<img src="assets/progress.jpg" alt="Progress jadvali va ETA" width="1536" height="708" class="shot" data-title="Progress" data-cap="Progress jadvali: har bir vazifa holati, mas’uli va tugash vaqti (ETA)." loading="lazy">
 </div>
 </div>
+<p class="shot-cap" id="shotcap" aria-live="polite">Ofis xaritasi, o‘ng tomonda Claude Code uslubidagi PM terminali: variantlar, vazifalar ro‘yxati va agentlar amallari. Tepada Limit va ETA doim ko‘rinib turadi.</p>
 </div></section>
 
+<section class="sec-block alt" id="terminal"><div class="wrap">
+<div class="duo">
+<div class="duo-t reveal"><p class="eyebrow left">Terminal kabi boshqaruv</p><h2 class="left">PM bilan terminalda gaplashgandek</h2><p class="sub-h left">Yon paneldagi PM Claude Code uslubida ishlaydi: savol beradi, raqamli variant taklif qiladi, agentlar amallarini va vazifalar ro‘yxatini jonli ko‘rsatadi.</p>
+<ul class="ticks"><li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Raqam bosing yoki o‘zingiz yozing</li><li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Har bir Write(...) amali ko‘rinib turadi</li><li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Vazifalar ro‘yxati real vaqtda belgilanadi</li></ul></div>
+<div class="term reveal" id="term" role="img" aria-label="Terminal sessiyasi namunasi: foydalanuvchi kalkulyator so‘raydi, PM savol beradi, agentlar fayl yozadi, ish tayyor bo‘ladi">
+<div class="win-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="win-title">gooma · PM terminali</span></div>
+<div class="term-b" id="termb" aria-hidden="true"></div>
+</div>
+</div></div></section>
+
+<section class="sec-block" id="agentlar"><div class="wrap">
+<div class="duo rev">
+<div class="chat reveal" id="mchat" aria-label="Agent bilan suhbat namunasi">
+<div class="chat-h"><span class="ch-t">Agentlar</span><span class="ch-s">to‘g‘ridan-to‘g‘ri xabar</span></div>
+<div class="chat-b" id="mchatb" aria-live="off"></div>
+<div class="chat-f"><span class="mention" id="mfield">@FE-1</span><span class="ph">xabar yozing...</span></div>
+</div>
+<div class="duo-t reveal"><p class="eyebrow left">Istalgan agent bilan gaplashing</p><h2 class="left">Faqat PM emas — butun jamoa</h2><p class="sub-h left">@ bilan istalgan agentni belgilang va unga bevosita yozing: dizayn o‘zgartirish, xatoni tuzatish yoki holatni so‘rash uchun PM orqali o‘tish shart emas.</p>
+<div class="pills" id="mpills" role="tablist" aria-label="Agentni tanlang"></div></div>
+</div></div></section>
+
+
 <section class="sec-block alt" id="imkoniyatlar"><div class="wrap">
-<h2>Imkoniyatlar</h2><p class="sub-h">Bitta ilova ichida to‘liq dasturiy jamoa.</p>
+<p class="eyebrow">Imkoniyatlar</p><h2>Bitta ilova — to‘liq jamoa</h2><p class="sub-h">PM, arxitektor, dasturchilar va testerlar sizning kompyuteringizda.</p>
 <div class="bento">
 <article class="card b b-lg b1 reveal"><div class="b-txt"><svg class="ic big" aria-hidden="true"><use href="#i-users"/></svg><h3>Butun jamoa bitta ofisda</h3><p>PM, Arxitektor, dasturchilar, server, xavfsizlik va testerlar — hammasi Claude agentlari, o‘yindagidek ofisda ishlaydi.</p></div>
 <div class="b-shot"><img src="assets/office.jpg" alt="" width="1536" height="708" loading="lazy"></div></article>
@@ -89,10 +112,13 @@
 <article class="card b b6 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-phone"/></svg><h3>Telefondan boshqaruv</h3><p>PWA orqali QR bilan ulanasiz. Kanal boshdan-oxir shifrlangan.</p></article>
 <article class="card b b7 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-term"/></svg><h3>Neovim ichida</h3><p>Linuxda Shift+F bosing va kodni to‘g‘ridan-to‘g‘ri Neovim’da oching.</p></article>
 <article class="card b b8 reveal"><svg class="ic big" aria-hidden="true"><use href="#i-db"/></svg><h3>Hammasi lokal</h3><p>Ma’lumotlar sizning kompyuteringizdagi PostgreSQL’da. Server sotib olish shart emas.</p></article>
+<article class="card b b9 reveal"><div class="lim-t"><svg class="ic big" aria-hidden="true"><use href="#i-zap"/></svg><h3>Limit nazorati</h3><p>Qolgan limit har doim tepada ko‘rinadi. Tejamkor agent ortiqcha sarfni kamaytiradi — hisobni yo‘qotmaysiz.</p></div>
+<div class="gauge" id="gauge" role="img" aria-label="Limit 45 foiz qoldi"><svg viewBox="0 0 200 118" aria-hidden="true"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF5A1F"/><stop offset="1" stop-color="#3DD6B0"/></linearGradient></defs><path d="M20 104A80 80 0 0 1 180 104" fill="none" stroke="rgba(244,239,230,.1)" stroke-width="14" stroke-linecap="round"/><path class="gf" d="M20 104A80 80 0 0 1 180 104" fill="none" stroke="url(#gg)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><div class="gv"><b><span id="gnum">45</span>%</b><span>qoldi</span></div></div>
+<ul class="lim-l" aria-hidden="true"><li><span>Frontend</span><i style="--w:62%"></i></li><li><span>Backend</span><i style="--w:44%"></i></li><li><span>Tester</span><i style="--w:21%"></i></li></ul></article>
 </div></div></section>
 
 <section class="sec-block" id="qanday"><div class="wrap">
-<h2>Qanday ishlaydi</h2><p class="sub-h">To‘rt qadam — g‘oyadan tayyor natijagacha.</p>
+<p class="eyebrow">Qanday ishlaydi</p><h2>G‘oyadan natijagacha</h2><p class="sub-h">To‘rt qadam — g‘oyadan tayyor natijagacha.</p>
 <ol class="tl">
 <li class="reveal"><span class="num">1</span><div class="card"><h3>Yozasiz</h3><p>Oddiy tilda nima kerakligini yozasiz. Texnik til shart emas.</p></div></li>
 <li class="reveal"><span class="num">2</span><div class="card"><h3>PM so‘raydi va variant beradi</h3><p>PM aniqlashtiruvchi savollar beradi va bir necha yo‘l taklif qiladi.</p></div></li>
@@ -101,7 +127,7 @@
 </ol></div></section>
 
 <section class="sec-block alt" id="jamoa"><div class="wrap">
-<h2>Jamoangiz bilan tanishing</h2><p class="sub-h">Har bir robotning o‘z vazifasi bor.</p>
+<p class="eyebrow">Jamoa</p><h2>Jamoangiz bilan tanishing</h2><p class="sub-h">Har bir robotning o‘z vazifasi bor.</p>
 <div class="team-wrap">
 <button class="arr prev" id="tprev" type="button" aria-label="Oldingi robotlar"><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></button>
 <div class="team" id="team" tabindex="0" role="group" aria-label="Jamoa a’zolari">
@@ -111,7 +137,7 @@
 </div></div></section>
 
 <section class="sec-block" id="xavfsizlik"><div class="wrap">
-<h2>Xavfsizlik</h2><p class="sub-h">Kodingiz va ma’lumotlaringiz sizniki bo‘lib qoladi.</p>
+<p class="eyebrow">Xavfsizlik</p><h2>Sizniki bo‘lib qoladi</h2><p class="sub-h">Kodingiz va ma’lumotlaringiz sizniki bo‘lib qoladi.</p>
 <div class="split">
 <ul class="secl">
 <li class="reveal"><svg class="ic big" aria-hidden="true"><use href="#i-lock"/></svg><div><h3>Login va parol</h3><p>Ko‘p foydalanuvchi: har kimning o‘z hisobi va o‘z ma’lumotlari.</p></div></li>
@@ -130,7 +156,7 @@
 </div></div></div></section>
 
 <section class="sec-block alt" id="yuklab-olish"><div class="wrap">
-<h2>Yuklab olish</h2><p class="sub-h" id="dl-sub">gooma v0.1.0 — o‘zingizga mosini tanlang.</p>
+<p class="eyebrow">Yuklab olish</p><h2>Bugun boshlang</h2><p class="sub-h" id="dl-sub">gooma v0.1.0 — o‘zingizga mosini tanlang.</p>
 <div class="dls">
 <article class="card dl rec" data-card="dl-appimage"><span class="badge">Tavsiya etiladi</span><svg class="ic big" aria-hidden="true"><use href="#i-term"/></svg><h3>Linux · AppImage</h3><p class="sub">Barcha distributivlar uchun</p><p class="size">Hajmi: 118 MB</p><pre><code>chmod +x gooma-0.1.0-x86_64.AppImage &amp;&amp; ./gooma-0.1.0-x86_64.AppImage</code></pre><a class="btn primary lg" id="dl-appimage" href="downloads/gooma-0.1.0-x86_64.AppImage" download><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Yuklab olish</a><p class="alt-dl">Yoki portativ arxiv: <a href="downloads/gooma-0.1.0-x64.tar.gz" id="dl-tar" download>.tar.gz (112 MB)</a></p></article>
 <div class="dl-stack">
@@ -142,9 +168,9 @@
 <ul class="req"><li><svg class="ic big" aria-hidden="true"><use href="#i-db"/></svg><div><h3>PostgreSQL 14+</h3><p>Lokal ma’lumotlar bazasi</p></div></li><li><svg class="ic big" aria-hidden="true"><use href="#i-key"/></svg><div><h3>Claude akkaunt</h3><p>claude CLI orqali kirish (Gmail)</p></div></li><li><svg class="ic big" aria-hidden="true"><use href="#i-zap"/></svg><div><h3>Node kerak emas</h3><p>Hammasi tayyor holda keladi</p></div></li></ul></div></section>
 
 <section class="sec-block" id="faq"><div class="wrap narrow">
-<h2>Ko‘p so‘raladigan savollar</h2>
+<p class="eyebrow">FAQ</p><h2>Ko‘p so‘raladigan savollar</h2>
 <div class="faqs" id="faqs">
-<details class="faq"><summary>Claude API kaliti kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. gooma o‘z Claude akkauntingiz (Gmail) orqali, claude CLI yordamida kiradi. API kalit olish shart emas.</p></div></details><details class="faq"><summary>Ma’lumotlarim qayerda saqlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Faqat sizning kompyuteringizdagi PostgreSQL bazasida va AES-256 bilan shifrlangan. Hech qanday tashqi serverga yuborilmaydi.</p></div></details><details class="faq"><summary>Server sotib olishim kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Hammasi lokal ishlaydi. Telefon uchun ham alohida server kerak emas.</p></div></details><details class="faq"><summary>Qaysi tizimlar qo‘llab-quvvatlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Linux (AppImage va .deb) va Windows. Neovim integratsiyasi (Shift+F) hozircha faqat Linuxda.</p></div></details><details class="faq"><summary>Node.js o‘rnatish kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Dastur tayyor holda keladi. Faqat PostgreSQL 14+ va claude CLI kerak bo‘ladi.</p></div></details>
+<details class="faq"><summary>Limit tugab qolsa nima bo‘ladi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Qolgan limit tepada doim ko‘rinadi (masalan, “Limit: 45% qoldi”). Tejamkor agent sarfni kamaytiradi, xohlasangiz loyihani Pauza qilib turishingiz mumkin.</p></div></details><details class="faq"><summary>Agentlar bilan to‘g‘ridan-to‘g‘ri gaplasha olamanmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Ha. Faqat PM emas, istalgan agentga @FE-1, @QA-1 kabi belgilab bevosita xabar yozasiz.</p></div></details><details class="faq"><summary>Claude API kaliti kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. gooma o‘z Claude akkauntingiz (Gmail) orqali, claude CLI yordamida kiradi. API kalit olish shart emas.</p></div></details><details class="faq"><summary>Ma’lumotlarim qayerda saqlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Faqat sizning kompyuteringizdagi PostgreSQL bazasida va AES-256 bilan shifrlangan. Hech qanday tashqi serverga yuborilmaydi.</p></div></details><details class="faq"><summary>Server sotib olishim kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Hammasi lokal ishlaydi. Telefon uchun ham alohida server kerak emas.</p></div></details><details class="faq"><summary>Qaysi tizimlar qo‘llab-quvvatlanadi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Linux (AppImage va .deb) va Windows. Neovim integratsiyasi (Shift+F) hozircha faqat Linuxda.</p></div></details><details class="faq"><summary>Node.js o‘rnatish kerakmi?<svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg></summary><div class="faq-b"><p>Yo‘q. Dastur tayyor holda keladi. Faqat PostgreSQL 14+ va claude CLI kerak bo‘ladi.</p></div></details>
 </div></div></section>
 </main>
 
