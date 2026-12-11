@@ -639,7 +639,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
         }
         const s = c.progress.snapshot ?? (await c.progress.flush());
         const agents = [...c.agents.values()];
-        out.push({ projectId: p.id, phase: s?.phase ?? 'planning', progress: s?.progress ?? 0, remainingMin: s?.remainingMin ?? 0, activeAgents: agents.filter((a) => a.busy).length, totalAgents: agents.length, lastActivity: c.lastActivity, needsUser: c.decisions.size, ...(c.missing ? { missing: true } : {}) });
+        out.push({ projectId: p.id, phase: s?.phase ?? 'planning', progress: s?.progress ?? 0, remainingMin: s?.remainingMin ?? 0, activeAgents: agents.filter((a) => a.busy).length, totalAgents: agents.length, lastActivity: c.lastActivity, needsUser: c.decisions.size, ...(c.missing || !existsSync(p.path) ? { missing: true } : {}) });
       }
       return out;
     },

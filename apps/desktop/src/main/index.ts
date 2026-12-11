@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { qrDataUrl, startRemoteServer, pickProjectDir, publishUrl, Tunnel, findCloudflared, assetName, checkBinary, type RemoteServer, type CreateRequest, type TeamPreset } from '@gooma/remote';
 import { ROLES, type TeamConfig, type RoleId } from '@gooma/shared';
 import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
-import { createEngine } from '@gooma/engine';
+import { createEngine, connectClaude, type ConnectHandle } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
 import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@gooma/db';
 import { registerNvim, closeAllNvim } from './nvim';
@@ -406,6 +406,22 @@ function registerIpc() {
   h('gooma:cloud.createRepo', async (pid: string) => (await getEngine()).cloud.createRepo(String(pid)));
   h('gooma:cloud.installWorkflow', async (pid: string, model?: string) => (await getEngine()).cloud.installWorkflow(String(pid), model ? String(model) : undefined));
   h('gooma:cloud.setSecret', async (pid: string, token: string) => (await getEngine()).cloud.setSecret(String(pid), String(token)));
+  // Claude kalitini bir bosishda ulash. Token faqat shu jarayonda: log'ga, hodisaga, renderer'ga chiqmaydi.
+  let connecting: ConnectHandle | null = null;
+  h('gooma:cloud.connectClaude', async (pid: string) => {
+    if (connecting) return { ok: false, error: 'Ulanish allaqachon davom etmoqda' };
+    const eng = await getEngine(); const id = String(pid);
+    const hd = connectClaude({
+      setSecret: (t) => eng.cloud.setSecret(id, t),
+      verify: async () => (await eng.cloud.info(id)).secret === true,
+      emit: (s) => emit('gooma:cloud.connectState', s),
+      openUrl: (u) => { void shell.openExternal(u); },
+    });
+    connecting = hd;
+    try { return await hd.done; } finally { connecting = null; }
+  });
+  h('gooma:cloud.connectCancel', () => { connecting?.cancel(); });
+  h('gooma:cloud.connectCode', (c: string) => { connecting?.submitCode(String(c)); });
   h('gooma:cloud.tasks', async (pid: string) => (await getEngine()).cloud.tasks(String(pid)));
   h('gooma:cloud.merge', async (pid: string, pr: number) => (await getEngine()).cloud.merge(String(pid), Number(pr)));
   h('gooma:cloud.comment', async (pid: string, n: number, text: string) => (await getEngine()).cloud.comment(String(pid), Number(n), String(text)));

@@ -1,7 +1,7 @@
 import './team.css';
 import { useCallback, useEffect, useState } from 'react';
-import { CLOUD_DEFAULT_MODEL, CLOUD_SECRET, CLOUD_STATUS_LABEL, type CloudInfo, type CloudTask, type Project } from '@gooma/shared';
-import { Check, Cloud, Copy, ExternalLink, GitMerge, Plus, RefreshCw, X } from 'lucide-react';
+import { CLOUD_DEFAULT_MODEL, CLOUD_SECRET, CLOUD_STATUS_LABEL, type CloudInfo, type CloudTask, type ClaudeConnectState, type Project } from '@gooma/shared';
+import { Check, Cloud, KeyRound, Loader2, Copy, ExternalLink, GitMerge, Plus, RefreshCw, X } from 'lucide-react';
 import { bridge } from './bridge';
 
 const TOKEN_PERMS = 'Issues: Read and write · Pull requests: Read and write · Contents: Read and write · Metadata: Read-only · Actions: Read-only';
@@ -29,6 +29,9 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
   const [busy, setBusy] = useState('');
   const [tok, setTok] = useState('');
   const [model, setModel] = useState(() => localStorage.getItem('gooma.cloud.model') || CLOUD_DEFAULT_MODEL);
+  const [conn, setConn] = useState<ClaudeConnectState | null>(null);
+  const [code, setCode] = useState('');
+  const [manual, setManual] = useState(false);
   const [qr, setQr] = useState('');
   const [fix, setFix] = useState<{ n: number; text: string } | null>(null);
   const [nt, setNt] = useState({ title: '', body: '' });
@@ -54,6 +57,19 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
     setBusy(''); await check();
   };
   const saveSecret = () => { const t = tok; setTok(''); void run('secret', () => api!.setSecret(pid, t), 'Token GitHub secret sifatida saqlandi'); };
+
+  useEffect(() => api?.onConnectState?.((s) => setConn(s)), [api]);
+  const connecting = !!conn && !['done', 'error', 'cancelled'].includes(conn.phase);
+  const connect = async () => {
+    setConn({ phase: 'start', text: 'Claude ishga tushmoqda…' }); setMsg(null); setCode('');
+    try {
+      const r = await api!.connectClaude!(pid);
+      if (r.unsupported) { setManual(true); setConn(null); setMsg({ ok: false, text: r.error ?? 'Bu tizimda avtomatik ulash yo‘q — qo‘lda qiling' }); }
+      else if (!r.ok && !r.cancelled) setMsg({ ok: false, text: r.error ?? 'Xato' });
+      else if (r.ok) setMsg({ ok: true, text: 'Claude kaliti ulandi' });
+    } catch (e) { setMsg({ ok: false, text: String((e as Error).message ?? e) }); }
+    await check();
+  };
 
   if (!api) return (
     <div className="modal" onClick={onClose}><div className="card tpanel cpanel" onClick={(e) => e.stopPropagation()}>
@@ -86,12 +102,31 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
           <div className="row"><button className="btn primary" disabled={!repoOk || !!busy} onClick={() => void run('wf', () => api.installWorkflow(pid, model.trim() || undefined), 'Workflow qo‘shildi va push qilindi')}>{busy === 'wf' ? 'Yozilmoqda…' : info?.workflow ? 'Yangilash va push qilish' : 'Workflow faylini qo‘shish'}</button></div>
         </Step>
 
-        <Step n={3} ok={info?.secret ?? null} title="Claude tokeni (obunangiz)">
-          <ol className="help"><li>Terminalda <code>claude setup-token</code> ni ishga tushiring va chiqqan tokenni nusxalang.</li>
-            <li>Quyiga qo‘ying va “GitHub’ga yozish” bosing (token saqlanmaydi, faqat <code>gh secret set</code> ga uzatiladi).</li></ol>
-          <div className="row"><input type="password" autoComplete="off" spellCheck={false} value={tok} onChange={(e) => setTok(e.target.value)} placeholder="Token (sk-ant-oat…)" />
-            <button className="btn primary" disabled={!repoOk || !ghOk || !tok.trim() || !!busy} onClick={saveSecret}>GitHub’ga yozish</button></div>
-          <span className="tiny muted">Qo‘lda: GitHub repo &gt; Settings &gt; Secrets and variables &gt; Actions &gt; New repository secret, nomi: <code>{CLOUD_SECRET}</code>.</span>
+        <Step n={3} ok={info?.secret ?? null} title="Claude kaliti (obunangiz)">
+          {info?.secret && !connecting && <div className="msg ok" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Check size={14} />Claude kaliti ulangan</div>}
+          {api.connectClaude && <>
+            <span className="tiny muted">Brauzer ochiladi: Claude’da “Authorize” ni bosing. Kalit avtomatik GitHub’ga yoziladi (ko‘rsatilmaydi va saqlanmaydi).</span>
+            <div className="row">
+              <button className="btn primary" disabled={!repoOk || !ghOk || connecting || !!busy} onClick={() => void connect()}>
+                {connecting ? <Loader2 size={14} style={{ animation: "sp .8s linear infinite" }} /> : <KeyRound size={14} />}Claude kalitini bir bosishda ulash
+              </button>
+              {connecting && <button className="btn" onClick={() => void api.connectCancel?.()}><X size={14} />Bekor qilish</button>}
+            </div>
+            {conn && conn.phase !== 'error' && <span className="tiny" role="status">{conn.text}</span>}
+            {conn?.phase === 'code' && (
+              <div className="row"><input autoFocus autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Brauzerdagi kodni shu yerga qo‘ying"
+                onKeyDown={(e) => { if (e.key === 'Enter' && code.trim()) { const c = code; setCode(''); void api.connectCode?.(c); } }} />
+                <button className="btn primary" disabled={!code.trim()} onClick={() => { const c = code; setCode(''); void api.connectCode?.(c); }}>Yuborish</button></div>
+            )}
+          </>}
+          <details open={manual || !api.connectClaude}>
+            <summary className="tiny muted">Qo‘lda qilish</summary>
+            <ol className="help"><li>Terminalda <code>claude setup-token</code> ni ishga tushiring va chiqqan tokenni nusxalang.</li>
+              <li>Quyiga qo‘ying va “GitHub’ga yozish” bosing (token saqlanmaydi, faqat <code>gh secret set</code> ga uzatiladi).</li></ol>
+            <div className="row"><input type="password" autoComplete="off" spellCheck={false} value={tok} onChange={(e) => setTok(e.target.value)} placeholder="Token (sk-ant-oat…)" />
+              <button className="btn primary" disabled={!repoOk || !ghOk || !tok.trim() || !!busy} onClick={saveSecret}>GitHub’ga yozish</button></div>
+            <span className="tiny muted">Qo‘lda: GitHub repo &gt; Settings &gt; Secrets and variables &gt; Actions &gt; New repository secret, nomi: <code>{CLOUD_SECRET}</code>.</span>
+          </details>
         </Step>
 
         <Step n={4} ok={null} title="Telefon uchun kalit">

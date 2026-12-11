@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { passwordProblems, PASSWORD_MIN_LENGTH } from '@gooma/shared';
 import type { UserPublic } from '@gooma/shared';
 import { ShieldCheck, Check, X, Eye, EyeOff, LogOut, Lock, KeyRound, UserRound } from 'lucide-react';
@@ -151,7 +151,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function UserMenu() {
+export function UserMenu({ children }: { children?: (close: () => void) => ReactNode } = {}) {
   const ctx = useContext(UserCtx);
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -162,6 +162,7 @@ export function UserMenu() {
       <button className="avatar" aria-label="Foydalanuvchi menyusi" onClick={() => setOpen((v) => !v)}>{user.displayName.charAt(0).toUpperCase()}</button>
       {open && <div className="cfgpop umenu">
         <div className="uname"><b>{user.displayName}</b><span className="tiny muted">@{user.username}</span></div>
+        {children?.(() => setOpen(false))}
         {user.isAdmin && openAdmin && <button className="btn wide" onClick={() => { setOpen(false); openAdmin(); }}><ShieldCheck size={16} />Boshqaruv paneli</button>}
         <button className="btn wide" onClick={() => { setPwOpen(true); setOpen(false); }}><KeyRound size={16} />Parolni o‘zgartirish</button>
         <button className="btn wide" onClick={() => { setOpen(false); lock(); }}><Lock size={16} />Qulflash</button>

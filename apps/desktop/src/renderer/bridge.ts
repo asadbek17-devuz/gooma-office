@@ -17,13 +17,14 @@ const STATUS: AgentStatus[] = ['working', 'thinking', 'testing', 'reading', 'rev
 const TOOLS = ['Read(docs/LOYIHA.md)', 'Write(src/ui/display.ts)', 'Bash(npm test)', 'Edit(src/api/cart.ts)', 'Read(src/ui/Button.tsx)', 'Bash(git status)'];
 const SAY = ['Endpoint yozilmoqda', 'Test o‘tdi', 'Komponent tayyor', 'Migratsiya ishga tushdi', 'Kod ko‘rib chiqilmoqda'];
 
-function createMock(): GoomaBridge {
+function createMock(): GoomaBridge & { liveStatus: () => Promise<import('@gooma/shared').ProjectLiveStatus[]> } {
   const evs = new Set<(e: ScopedEvent) => void>();
   const now = new Date().toISOString();
   const projects: Project[] = DEMOS.map((d) => ({
     id: d.id, name: d.name, path: '~/projects/' + d.id, team: defaultTeam(), permissionMode: 'worker',
     saverMode: 'balanced', reportInterval: '30m', status: 'running', createdAt: now, lastActiveAt: now,
   }));
+  projects.push({ id: 'calc', name: 'Kalkulyor', path: '~/projects/kalkulyor', team: defaultTeam(), permissionMode: 'worker', saverMode: 'balanced', reportInterval: '30m', status: 'paused', createdAt: now, lastActiveAt: new Date(Date.now() - 3 * 3600_000).toISOString() });
   const emit = (e: ScopedEvent) => evs.forEach((f) => f(e));
   let started = false;
   const emitLimits = () => emit({ type: 'limits', limits: { fiveHour: { utilization: 0.55, resetsAt: Math.floor(Date.now() / 1000) + 3600 * 2, status: 'allowed' }, sevenDay: { utilization: 0.44, resetsAt: Math.floor(Date.now() / 1000) + 86400 * 3, status: 'allowed' }, status: 'allowed', updatedAt: Date.now() } });
@@ -124,6 +125,7 @@ function createMock(): GoomaBridge {
     onApproval(_cb: (r: ApprovalRequest) => void) { return () => {}; },
     listProjects: async () => projects.map((p) => ({ ...p })),
     cloud: createMockCloud(),
+    liveStatus: async () => [{ projectId: 'calc', phase: 'planning', progress: 0, remainingMin: 0, activeAgents: 0, totalAgents: 0, needsUser: 0, missing: true }],
     auth: {
       status: async () => ({ loggedIn: false }),
       login: () => new Promise((r) => setTimeout(() => r({ ok: true }), 1500)),
@@ -293,6 +295,8 @@ function createMockCloud(): NonNullable<GoomaBridge['cloud']> {
     comment: ok,
     createTask: async (_p, title) => { tasks.unshift({ number: 13 + tasks.length, title, url: '#', status: 'queued', createdAt: iso() }); return { ok: true }; },
     qr: async () => '',
+    connectClaude: async () => { secret = true; return { ok: true }; },
+    connectCancel: async () => {}, connectCode: async () => {}, onConnectState: () => () => {},
   };
 }
 

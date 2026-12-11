@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { bridge } from '../bridge';
 import type { ClaudeLimits, Project, ProjectLiveStatus } from '@gooma/shared';
 import { UserMenu } from '../auth';
@@ -7,11 +7,18 @@ import { LimitPill } from '../LimitPill';
 import { Logo } from '../Logo';
 import { GithubClone } from '../GithubClone';
 import { Invitations } from '../Invitations';
-import { PHASES, fmtMin } from '../format';
-import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Layers, Smartphone, ShieldCheck, GitBranch, Mail, MoreHorizontal, Trash2 } from 'lucide-react';
+import { fmtMin } from '../format';
+import { ArrowRight, ArrowLeft, Plus, FolderOpen, Play, Pause, Bot, Clock, Activity, MessageCircleQuestion, Smartphone, GitBranch, Mail, MoreHorizontal, Trash2, ChevronDown, FilePlus2, UserRoundCog, FolderSearch, CircleCheck } from 'lucide-react';
 import { DeleteConfirm, MissingBar } from '../ProjectDanger';
 
-const ST = { running: 'Ishlayapti', paused: 'Pauzada', done: 'Tugagan' } as const;
+const ST = { running: 'Ishlayapti', paused: 'Pauzada', done: 'Tayyor' } as const;
+function ago(iso?: string): string {
+  const t = iso ? Date.parse(iso) : NaN; if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 1) return 'hozirgina'; if (m < 60) return `${m} daq oldin`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} soat oldin`;
+  return `${Math.round(h / 24)} kun oldin`;
+}
 interface Props {
   list: Project[]; live: Record<string, ProjectLiveStatus>; openIds: string[];
   statusOf: (p: Project) => Project['status'];
@@ -24,78 +31,105 @@ interface Props {
   onDelete: (p: Project) => void; onRelocate: (p: Project) => void;
 }
 
-export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onOpenMany, onToggle, onRunAll, onPauseAll, onBack, onAdmin, onCloned, onDelete, onRelocate }: Props) {
+export function Projects({ limits, list, live, openIds, statusOf, usage, onNew, onOpen, onToggle, onRunAll, onPauseAll, onBack, onCloned, onDelete, onRelocate }: Props) {
   const [menu, setMenu] = useState<string | null>(null);
+  const [newMenu, setNewMenu] = useState(false);
   const [del, setDel] = useState<Project | null>(null);
   const [ghOpen, setGhOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [invOpen, setInvOpen] = useState(false); const [invCount, setInvCount] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const newRef = useRef<HTMLDivElement>(null);
   useEffect(() => { void bridge.github?.invitations?.().then((r) => setInvCount(r.ok ? r.items.length : 0)).catch(() => {}); }, []);
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  const running = list.filter((p) => statusOf(p) === 'running');
+  useEffect(() => {
+    if (!menu && !newMenu) return;
+    const h = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('.cardmenu, .splitwrap')) { setMenu(null); setNewMenu(false); } };
+    window.addEventListener('mousedown', h); return () => window.removeEventListener('mousedown', h);
+  }, [menu, newMenu]);
+  const running = list.filter((p) => statusOf(p) === 'running' && !live[p.id]?.missing);
   const agents = running.reduce((a, p) => a + (live[p.id]?.activeAgents ?? 0), 0);
   const remain = running.reduce((a, p) => a + (live[p.id]?.remainingMin ?? 0), 0);
-  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const switchAcc = () => { setSwitching(true); void Promise.resolve(bridge.auth?.switchAccount?.()).catch(() => {}).finally(() => setSwitching(false)); };
   return (
     <div className="page">
       <div className="wrap">
-        <header className="top">
+        <header className="top ptop">
           <Logo size={30} />
           <div className="row">
+            {onBack && <button className="btn sm ghost" onClick={onBack}><ArrowLeft size={16} />Ofisga qaytish</button>}
             <LimitPill limits={limits} />
-            {onBack && <button className="btn" onClick={onBack}><ArrowLeft size={16} />Ofisga qaytish</button>}
-            {list.length >= 2 && <button className="btn" onClick={onRunAll}><Play size={16} />Barchasini ishga tushirish</button>}
-            {list.length >= 2 && <button className="btn" onClick={onPauseAll}><Pause size={16} />Barchasini pauza</button>}
-            <button className="btn" onClick={() => setPhoneOpen(true)}><Smartphone size={16} />Telefon</button>
-            {onAdmin && <button className="btn" onClick={onAdmin}><ShieldCheck size={16} />Boshqaruv paneli</button>}
-            <button className="btn" onClick={() => setGhOpen(true)}><GitBranch size={16} />GitHub’dan ochish</button>
-            <button className="btn" onClick={() => setInvOpen(true)}><Mail size={16} />Takliflar{invCount > 0 && <span className="badgecount">{invCount}</span>}</button>
-            <button className="btn primary" onClick={onNew}><Plus size={16} />Yangi loyiha</button>
-            <UserMenu />
+            <button className="btn sm" onClick={() => setPhoneOpen(true)}><Smartphone size={16} />Telefon</button>
+            <div className="splitwrap" ref={newRef}>
+              <div className="split">
+                <button className="btn sm primary" onClick={onNew}><Plus size={16} />Yangi loyiha</button>
+                <button className="btn sm primary caret" aria-label="Boshqa variantlar" onClick={() => setNewMenu((v) => !v)}><ChevronDown size={16} /></button>
+              </div>
+              {newMenu && <div className="menupop pop-r">
+                <button className="btn ghost wide" onClick={() => { setNewMenu(false); onNew(); }}><FilePlus2 size={16} />Bo‘sh loyiha</button>
+                <button className="btn ghost wide" onClick={() => { setNewMenu(false); onNew(); }}><FolderOpen size={16} />Papkadan</button>
+                <button className="btn ghost wide" onClick={() => { setNewMenu(false); setGhOpen(true); }}><GitBranch size={16} />GitHub’dan ochish</button>
+              </div>}
+            </div>
+            <UserMenu>{(close) => <>
+              <button className="btn wide" onClick={() => { close(); setInvOpen(true); }}><Mail size={16} />Takliflar{invCount > 0 && <span className="badgecount">{invCount}</span>}</button>
+              <button className="btn wide" disabled={switching} onClick={() => { close(); switchAcc(); }}><UserRoundCog size={16} />Claude akkaunti</button>
+            </>}</UserMenu>
           </div>
         </header>
         {del && <DeleteConfirm project={del} onCancel={() => setDel(null)} onConfirm={() => { onDelete(del); setDel(null); }} />}
         {ghOpen && <GithubClone onClose={() => setGhOpen(false)} onDone={(id) => { setGhOpen(false); onCloned?.(id); }} />}
         {invOpen && <Invitations onClose={() => setInvOpen(false)} onCount={setInvCount} onCloned={(id) => { setInvOpen(false); onCloned?.(id); }} />}
         {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
-        <div className="hero"><div><div className="eyebrow">Ofislaringiz</div><h1>Loyihalar</h1><p>Bir nechta loyiha parallel ishlaydi — har biri o‘z jamoasi bilan.</p></div>
-          {sel.size > 0 && <button className="btn primary" onClick={() => { onOpenMany(list.filter((p) => sel.has(p.id))); setSel(new Set()); }}><Layers size={16} />Tanlanganlarni ochish ({sel.size})</button>}
+        <div className="phead"><h1>Loyihalar</h1>
+          {list.length >= 2 && <div className="row">
+            <button className="btn sm ghost" onClick={onRunAll}><Play size={14} />Barchasini ishga tushirish</button>
+            <button className="btn sm ghost" onClick={onPauseAll}><Pause size={14} />Barchasini pauza</button>
+          </div>}
         </div>
-        <div className="cards sumstrip">
-          <div className="card sum"><span className="tiny muted ih"><Activity size={14} />Ishlayotgan loyihalar</span><b>{running.length}</b></div>
-          <div className="card sum"><span className="tiny muted ih"><Bot size={14} />Faol agentlar</span><b>{agents}</b></div>
-          <div className="card sum"><span className="tiny muted ih"><Clock size={14} />Umumiy qolgan vaqt</span><b>{fmtMin(remain)}</b></div>
-          {usage != null && <div className="card sum"><span className="tiny muted">Global limit</span><b>{Math.round(usage)}%</b>
-            <div className="bar thin"><i className="used" style={{ width: Math.min(100, usage) + '%' }} /></div></div>}
-        </div>
+        {list.length > 0 && (running.length === 0
+          ? <div className="strip idle"><i className="dot" />Hozir hech narsa ishlamayapti</div>
+          : <div className="strip">
+            <span><Activity size={14} /><b>{running.length}</b> ishlayapti</span>
+            <span><Bot size={14} /><b>{agents}</b> faol agent</span>
+            <span><Clock size={14} />~<b>{fmtMin(remain)}</b> qoldi</span>
+            {usage != null && <span className="lim">Global limit <b>{Math.round(usage)}%</b><span className="bar thin"><i className="used" style={{ width: Math.min(100, usage) + '%' }} /></span></span>}
+          </div>)}
         {list.length === 0 && (
-          <div className="empty"><h2>Hali loyiha yo‘q</h2><span>Birinchi jamoangizni tuzing — PM qolganini o‘zi tashkil qiladi.</span><button className="btn primary big" onClick={onNew}>Jamoa tuzish</button></div>
+          <div className="empty firstrun"><h2>Birinchi loyihangizni yarating</h2><span>Jamoani tuzing — PM qolganini o‘zi tashkil qiladi. Yangi loyiha boshlang yoki tayyor omboringizni oching.</span>
+            <div className="row"><button className="btn primary big" onClick={onNew}><Plus size={18} />Yangi loyiha</button><button className="btn big" onClick={() => setGhOpen(true)}><GitBranch size={18} />GitHub’dan ochish</button></div></div>
         )}
         <div className="grid">
           {list.map((p) => {
             const l = live[p.id]; const st = statusOf(p); const miss = !!l?.missing;
+            const chip = miss ? ['missing', 'Papka topilmadi'] : [st, ST[st]];
             return (
-              <div className={'card proj' + (sel.has(p.id) ? ' sel' : '') + (miss ? ' miss' : '')} key={p.id}>
+              <div className={'card proj' + (miss ? ' miss' : '')} key={p.id}>
                 <div className="rhead">
-                  <label className="ih"><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} /><b>{p.name}</b></label>
-                  <div className="row" style={{ gap: 6 }}>
-                    {miss ? <span className="pill missing"><i className="dot" />Papka topilmadi</span> : <span className={'pill ' + st}><i className="dot" />{ST[st]}</span>}
-                    <div className="cardmenu">
-                      <button className="btn" aria-label="Loyiha menyusi" onClick={() => setMenu(menu === p.id ? null : p.id)}><MoreHorizontal size={16} /></button>
-                      {menu === p.id && <div className="menupop"><button className="btn danger" onClick={() => { setMenu(null); setDel(p); }}><Trash2 size={16} />Loyihani o‘chirish</button></div>}
-                    </div>
-                  </div>
+                  <b className="pname" title={p.name}>{p.name}</b>
+                  <span className={'schip ' + chip[0]}><i className="dot" />{chip[1]}</span>
                 </div>
-                <div className="tiny muted mono ih"><FolderOpen size={14} />{p.path}</div>
-                <div className="rhead tiny"><span>{PHASES.find(([id]) => id === l?.phase)?.[1] ?? '—'}</span><b>{Math.round(l?.progress ?? 0)}%</b></div>
-                <div className="bar"><i className="used" style={{ width: (l?.progress ?? 0) + '%' }} /></div>
-                <div className="rhead tiny muted"><span>~{fmtMin(l?.remainingMin ?? 0)} qoldi</span><span>Agentlar: {l?.activeAgents ?? 0}/{l?.totalAgents ?? 0}</span></div>
-                <div className="tiny muted last">{l?.lastActivity ?? 'Faollik hali yo‘q'}</div>
-                {(l?.needsUser ?? 0) > 0 && <span className="needbadge"><MessageCircleQuestion size={14} />PM javob kutyapti ({l!.needsUser})</span>}
-                {miss && <MissingBar onRelocate={() => onRelocate(p)} onDelete={() => setDel(p)} />}
-                <div className="row">
-                  <button className="btn primary" onClick={() => onOpen(p)}>{openIds.includes(p.id) ? 'Ofisga o‘tish' : 'Ofisga kirish'}<ArrowRight size={16} /></button>
-                  {st !== 'done' && !miss && <button className="btn" onClick={() => onToggle(p)}>{st === 'paused' ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>}
+                <div className="ppath mono" title={p.path}><FolderOpen size={13} /><span>{p.path}</span></div>
+                <div className="pbody">
+                  {miss ? <MissingBar onRelocate={() => onRelocate(p)} onDelete={() => setDel(p)} />
+                    : st === 'running' ? <>
+                      <div className="rhead tiny"><span className="muted">{l?.lastActivity ?? 'Ishlayapti'}</span><b>{Math.round(l?.progress ?? 0)}%</b></div>
+                      <div className="bar slim"><i className="used" style={{ width: (l?.progress ?? 0) + '%' }} /></div>
+                      <div className="tiny muted">{(l?.activeAgents ?? 0) > 0 ? `${l!.activeAgents} agent ishlayapti · ` : ''}~{fmtMin(l?.remainingMin ?? 0)} qoldi</div>
+                    </>
+                    : st === 'done' ? <div className="pnote ok"><CircleCheck size={14} />Tayyor</div>
+                    : <div className="pnote muted">Pauzada{ago(p.lastActiveAt) ? ` · oxirgi faollik ${ago(p.lastActiveAt)}` : ''}</div>}
+                  {(l?.needsUser ?? 0) > 0 && <span className="needbadge"><MessageCircleQuestion size={14} />PM javob kutyapti ({l!.needsUser})</span>}
+                </div>
+                <div className="pact">
+                  <button className="btn sm primary grow" onClick={() => onOpen(p)}>{openIds.includes(p.id) ? 'Ofisga o‘tish' : 'Ofisga kirish'}<ArrowRight size={16} /></button>
+                  {st !== 'done' && !miss && <button className="btn sm icon" aria-label={st === 'paused' ? 'Davom ettirish' : 'Pauza'} title={st === 'paused' ? 'Davom ettirish' : 'Pauza'} onClick={() => onToggle(p)}>{st === 'paused' ? <Play size={16} /> : <Pause size={16} />}</button>}
+                  <div className="cardmenu">
+                    <button className="btn sm icon" aria-label="Loyiha menyusi" onClick={() => setMenu(menu === p.id ? null : p.id)}><MoreHorizontal size={16} /></button>
+                    {menu === p.id && <div className="menupop pop-up">
+                      <button className="btn ghost wide" onClick={() => { setMenu(null); onRelocate(p); }}><FolderSearch size={16} />Papkani qayta tanlash</button>
+                      <button className="btn ghost danger wide" onClick={() => { setMenu(null); setDel(p); }}><Trash2 size={16} />Loyihani o‘chirish</button>
+                    </div>}
+                  </div>
                 </div>
               </div>
             );

@@ -62,7 +62,14 @@ export function parseRepo(input: string): { owner: string; repo: string } | null
 export interface CloudCheck { id: 'repo' | 'workflow' | 'secret' | 'gh'; ok: boolean; detail?: string }
 export interface CloudInfo { repo?: string; ghInstalled: boolean; ghLoggedIn: boolean; ghUser?: string; workflow: boolean; secret: boolean | null; model: string }
 export interface CloudTask { number: number; title: string; url: string; status: CloudStatus; createdAt: string; pr?: { number: number; url: string; merged: boolean }; runUrl?: string }
+export interface ClaudeConnectState { phase: 'start' | 'browser' | 'code' | 'got' | 'writing' | 'done' | 'error' | 'cancelled'; text: string }
+export interface ClaudeConnectResult { ok: boolean; error?: string; unsupported?: boolean; cancelled?: boolean }
 export interface CloudBridge {
+  /** `claude setup-token` ni ko'rinmas terminalda ishga tushirib, tokenni GitHub secret'ga yozadi. Token renderer'ga o'tmaydi. */
+  connectClaude?(projectId: string): Promise<ClaudeConnectResult>;
+  connectCancel?(): Promise<void>;
+  connectCode?(code: string): Promise<void>;
+  onConnectState?(cb: (s: ClaudeConnectState) => void): () => void;
   info(projectId: string): Promise<CloudInfo>;
   createRepo(projectId: string): Promise<{ ok: boolean; error?: string; repo?: string }>;
   installWorkflow(projectId: string, model?: string): Promise<{ ok: boolean; error?: string; changed?: boolean; pushed?: boolean }>;
