@@ -18,7 +18,7 @@ import { Reports } from './reports.js';
 import { Saver, hhmm, limitState } from './saver.js';
 import { Scheduler } from './scheduler.js';
 import { TeamSync } from './sync.js';
-import { Cloud, slugFromRemote, type CloudDeps } from './cloud.js';
+import { Cloud, slugFromRemote, type CloudDeps, type EnableResult } from './cloud.js';
 import { cloneRepo, localIdentity, verifyRemote } from './team.js';
 import type { AgentState, ProjectCtx } from './types.js';
 import { ensureRepo } from './worktrees.js';
@@ -50,6 +50,8 @@ export interface Engine {
   /** GitHub jamoa ishi: havolani tekshirish, klonlab loyiha yaratish, mahalliy identifikator. */
   /** Bulut vazifalari (GitHub Actions + claude-code-action). */
   cloud: CloudBridge;
+  /** Bir tugmali bulut yoqish (kalit main jarayonidan keladi) va kalit sinovi. */
+  cloudPlus: { enableAll(pid: string, key: string, model?: string): Promise<EnableResult>; keyHealth(pid: string): Promise<{ state: 'invalid' | 'ok' | 'unknown'; detail: string }> };
   github: Required<GithubBridge>;
 }
 /** Test va CLI uchun: Engine + idle(). */
@@ -551,6 +553,14 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     async comment(pid, n, text) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.comment(c.repo, n, text); },
     async createTask(pid, title, body) { const c = await cloudCtx(pid); if (!c.repo) return noRepo; return cloudSvc.createTask(c.repo, title, body); },
   };
+  const cloudPlus: Engine['cloudPlus'] = {
+    async enableAll(pid, key, model) {
+      const c = await cloudCtx(pid); const r = await cloudSvc.enableAll({ path: c.path, name: c.name, url: c.url, key, model });
+      if (r.url && r.url !== c.url) await db.setSyncSettings(pid, { remoteUrl: r.url }).catch(() => {});
+      return r;
+    },
+    async keyHealth(pid) { const c = await cloudCtx(pid); if (!c.repo) return { state: 'unknown', detail: 'Repo ulanmagan' }; return cloudSvc.keyHealth(c.repo); },
+  };
   const ghTeam = new GhTeam();
   const github: Engine['github'] = {
     verify: (url) => verifyRemote(url),
@@ -592,7 +602,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     },
   };
   return {
-    db, send, limiter, github, cloud,
+    db, send, limiter, github, cloud, cloudPlus,
     listProjects: () => db.listProjects(),
     authStatus: () => authStatus(opts.claudeBin, opts.claudeEnv),
     login: () => login(opts.claudeBin, opts.claudeEnv),

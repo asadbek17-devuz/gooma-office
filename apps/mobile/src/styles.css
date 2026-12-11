@@ -128,7 +128,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--o);outline-offse
 .task{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;text-align:left;color:var(--tx);font:inherit;width:100%}
 .task b{font-size:17px;line-height:1.3}.task small{color:var(--dim)}
 .st{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:#242426;color:var(--dim);align-self:flex-start;white-space:nowrap}
-.st.running{background:#3a2216;color:#FF8A5C}.st.queued{background:#242426;color:#c9c9cf}.st.ready{background:#143222;color:#4FD18B}.st.merged{background:#1b2a3d;color:#7db4ff}.st.error{background:#3a1512;color:#ff8a7a}.st.closed{background:#242426;color:var(--dim)}
+.st.running{background:#3a2216;color:#FF8A5C}.st.sent{background:#242426;color:#c9c9cf}.st.queued{background:#242426;color:#c9c9cf}.st.ready{background:#143222;color:#4FD18B}.st.merged{background:#1b2a3d;color:#7db4ff}.st.error{background:#3a1512;color:#ff8a7a}.st.closed{background:#242426;color:var(--dim)}
 .pre{white-space:pre-wrap;word-break:break-word;font-size:16px;line-height:1.45;background:#101011;border-radius:12px;padding:10px 12px;margin:0;font-family:inherit}
 .file{display:flex;justify-content:space-between;gap:8px;font-size:14px;min-width:0;font-family:ui-monospace,monospace}.file i{font-style:normal;white-space:nowrap}.add{color:#4FD18B}.del{color:#ff8a7a}
 .stack{display:flex;flex-direction:column;gap:10px}

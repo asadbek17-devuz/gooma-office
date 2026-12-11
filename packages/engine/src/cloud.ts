@@ -152,6 +152,8 @@ export async function writeWorkflow(projectPath: string, opts: WorkflowOpts = {}
 /** "git@github.com:a/b.git" / "https://github.com/a/b" -> "a/b" */
 export const slugFromRemote = (url?: string): string | undefined => { const r = url ? parseRepo(url) : null; return r ? `${r.owner}/${r.repo}` : undefined; };
 
+export interface EnableStep { id: 'gh' | 'repo' | 'workflow' | 'secret' | 'permissions' | 'label'; label: string; ok: boolean; detail?: string }
+export interface EnableResult { ok: boolean; steps: EnableStep[]; repo?: string; url?: string }
 export interface CloudDeps { gh?: GhRunner; git?: GitRunner }
 
 export class Cloud {
@@ -237,7 +239,7 @@ export class Cloud {
     if (!i.ok) return { ok: false, error: i.error, tasks: [] };
     const runs = r.ok ? r.data.workflow_runs ?? [] : []; const pulls = p.ok ? p.data : [];
     const tasks = i.data.filter((x) => !x.pull_request).map((x): CloudTask => {
-      const d = deriveStatus(x, runs, pulls);
+      const d = deriveStatus(x, runs, pulls, i.data);
       return { number: x.number, title: x.title, url: x.html_url, status: d.status, createdAt: x.created_at,
         pr: d.pull ? { number: d.pull.number, url: d.pull.html_url, merged: !!(d.pull.merged_at || d.pull.merged) } : undefined, runUrl: d.run?.html_url };
     });
@@ -257,5 +259,53 @@ export class Cloud {
     const body = text.trim(); if (!body) return { ok: false, error: 'Matn bo\'sh' };
     const r = await this.api<unknown>(['-X', 'POST', `repos/${repo}/issues/${Math.floor(issue)}/comments`], { body: /@claude/.test(body) ? body : `@claude ${body}` });
     return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
+
+  /** `gooma` yorlig'ini yaratadi (bor bo'lsa yangilaydi). */
+  async ensureLabel(repo: string): Promise<{ ok: boolean; error?: string }> {
+    if (!parseRepo(repo)) return { ok: false, error: 'Repo noto\'g\'ri' };
+    const r = await this.gh(['label', 'create', CLOUD_LABEL, '--repo', repo, '--force', '--color', '7c5cff', '--description', 'gooma bulut vazifasi'], { timeout: 20000 });
+    return r.ok ? { ok: true } : { ok: false, error: clean(r.stderr) };
+  }
+
+  /** Actions PR ocha olishi uchun ruxsat (foydalanuvchi "Bulutni yoqish" tugmasini bosgan). */
+  async enablePrPermission(repo: string): Promise<{ ok: boolean; error?: string }> {
+    if (!parseRepo(repo)) return { ok: false, error: 'Repo noto\'g\'ri' };
+    const r = await this.gh(['api', '-X', 'PUT', `repos/${repo}/actions/permissions/workflow`, '-f', 'default_workflow_permissions=write', '-F', 'can_approve_pull_request_reviews=true'], { timeout: 15000 });
+    return r.ok ? { ok: true } : { ok: false, error: clean(r.stderr) };
+  }
+
+  /** Bir tugma: repo (kerak bo'lsa) > workflow > secret > Actions ruxsati > yorliq. Kalit faqat shu yerda, stdin orqali. */
+  async enableAll(c: { path: string; name: string; url?: string; key: string; model?: string }): Promise<EnableResult> {
+    const steps: EnableStep[] = []; let repo = slugFromRemote(c.url); let url = c.url;
+    const push = (id: EnableStep['id'], label: string, r: { ok: boolean; error?: string }, okDetail?: string) => steps.push({ id, label, ok: r.ok, detail: r.ok ? okDetail : r.error });
+    const fin = (): EnableResult => ({ ok: steps.every((s) => s.ok), steps, repo, url });
+    const u = await this.gh(['api', 'user', '--jq', '.login'], { timeout: 8000 });
+    if (!u.ok) { push('gh', 'GitHub (gh) ga kirilgan', { ok: false, error: u.missing ? 'gh CLI topilmadi (https://cli.github.com)' : 'gh tizimga kirmagan: terminalda `gh auth login` ni bajaring' }); return fin(); }
+    if (!repo) {
+      const r = await this.createRepo(c.path, c.name); push('repo', 'Yopiq repo', r, r.repo);
+      if (!r.ok) return fin(); repo = r.repo; url = r.url; if (!repo) { steps[steps.length - 1] = { id: 'repo', label: 'Yopiq repo', ok: false, detail: 'Repo nomi aniqlanmadi' }; return fin(); }
+    } else push('repo', 'Repo ulangan', { ok: true }, repo);
+    const w = await this.installWorkflow(c.path, undefined, { model: c.model }); push('workflow', 'Workflow yozildi va push qilindi', w, w.pushed ? 'push qilindi' : 'o‘zgarishsiz');
+    if (!w.ok) return fin();
+    push('secret', 'Claude kaliti GitHub secret ga yozildi', await this.setSecret(repo, c.key));
+    push('permissions', 'Actions PR ochish ruxsati', await this.enablePrPermission(repo));
+    push('label', `“${CLOUD_LABEL}” yorlig‘i`, await this.ensureLabel(repo));
+    return fin();
+  }
+
+  /** Kalit yaroqliligi: oxirgi gooma run natijasi/logida "Invalid bearer token" bormi. Hech narsa ishga tushirmaydi, log qaytarilmaydi. */
+  async keyHealth(repo: string): Promise<{ state: 'invalid' | 'ok' | 'unknown'; detail: string }> {
+    if (!parseRepo(repo)) return { state: 'unknown', detail: 'Repo noto‘g‘ri' };
+    const l = await this.gh(['run', 'list', '--repo', repo, '--workflow', CLOUD_WORKFLOW_FILE, '--limit', '1', '--json', 'databaseId,conclusion,status'], { timeout: 20000 });
+    if (!l.ok) return { state: 'unknown', detail: clean(l.stderr) || 'Run ro‘yxatini olib bo‘lmadi' };
+    let run: { databaseId?: number; conclusion?: string; status?: string } | undefined;
+    try { run = (JSON.parse(l.stdout || '[]') as typeof run[])[0]; } catch { /* ignore */ }
+    if (!run?.databaseId) return { state: 'unknown', detail: 'Hali bulut vazifasi bajarilmagan — kalit sinab ko‘rilmagan' };
+    if (run.status !== 'completed') return { state: 'unknown', detail: 'Oxirgi run hali tugamagan' };
+    if (run.conclusion === 'success') return { state: 'ok', detail: 'Oxirgi run muvaffaqiyatli tugagan' };
+    const log = await this.gh(['run', 'view', String(run.databaseId), '--repo', repo, '--log-failed'], { timeout: 30000 });
+    if (log.ok && /invalid bearer token/i.test(log.stdout)) return { state: 'invalid', detail: 'Kalit yaroqsiz — yangilang' };
+    return { state: 'unknown', detail: 'Oxirgi run xato bilan tugagan, lekin sababi kalit emas' };
   }
 }

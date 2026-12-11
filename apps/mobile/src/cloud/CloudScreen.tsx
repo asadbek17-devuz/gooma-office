@@ -7,7 +7,8 @@ import { decryptSecret, encryptSecret, validPin } from './crypto';
 import { createMockFetch } from './mock';
 import { buildTimeline, pollInterval } from './timeline';
 import { matchProject, useDesktopTargets } from '../desktopStore';
-import { K_REPO, K_VAULT, defaultKV, memoryKV, type KV } from './storage';
+import { K_LAST, K_REPO, K_REPOS, K_VAULT, defaultKV, memoryKV, type KV } from './storage';
+import { loadRepoState, readyLabel, saveRepoState, type RepoEntry } from './repos';
 
 const MOCK = typeof location !== 'undefined' && /[?&]mock=cloud/.test(location.search);
 const MOCK_SCREEN = (typeof location !== 'undefined' && /[?&]screen=(\w+)/.exec(location.search)?.[1]) || '';
@@ -34,13 +35,15 @@ export function CloudScreen() {
   const [phase, setPhase] = useState<'boot' | 'setup' | 'locked' | 'ready'>('boot');
   const [client, setClient] = useState<GithubClient | null>(null);
   const [repo, setRepo] = useState('');
+  const [repos, setRepos] = useState<RepoEntry[]>([]);
+  const tokenRef = useRef('');
   const [view, setView] = useState<View>({ k: 'list' });
   const vault = useRef('');
 
   useEffect(() => {
     void (async () => {
       if (MOCK) {
-        const k = memoryKV(); setKv(k); setRepo('demo/loyiha');
+        const k = memoryKV(); setKv(k); setRepo('demo/loyiha'); setRepos([{ name: 'demo/loyiha', ready: true }, { name: 'demo/boshqa-loyiha', ready: true }, { name: 'demo/yangi', ready: false }]);
         setClient(new GithubClient('demo/loyiha', 'mock-token', createMockFetch()));
         if (MOCK_SCREEN === 'pin') { vault.current = 'x'; setPhase('locked'); return; }
         if (MOCK_SCREEN === 'setup') { setPhase('setup'); return; }
@@ -48,22 +51,28 @@ export function CloudScreen() {
         setPhase('ready'); return;
       }
       const k = await defaultKV(); setKv(k);
-      const r = await k.get(K_REPO); const v = await k.get(K_VAULT);
-      if (r && v) { setRepo(r); vault.current = v; setPhase('locked'); } else setPhase('setup');
+      const st = await loadRepoState(k); const v = await k.get(K_VAULT);
+      if (st && v) { setRepos(st.repos); setRepo(st.last); vault.current = v; setPhase('locked'); } else setPhase('setup');
     })();
   }, []);
 
-  const lock = () => { setClient(null); setPhase('locked'); setView({ k: 'list' }); };
+  const resetAll = async () => { await kv?.remove(K_REPO); await kv?.remove(K_REPOS); await kv?.remove(K_LAST); await kv?.remove(K_VAULT); tokenRef.current = ''; };
+  const pick = async (name: string) => {
+    if (!kv || name === repo) return;
+    try { setClient(new GithubClient(name, tokenRef.current)); setRepo(name); setView({ k: 'list' }); await saveRepoState(kv, { repos, last: name }); } catch (e) { alert(msg(e)); }
+  };
+  const lock = () => { tokenRef.current = ''; setClient(null); setPhase('locked'); setView({ k: 'list' }); };
   if (phase === 'boot' || !kv) return <div className="cloud dim">Yuklanmoqda…</div>;
-  if (phase === 'setup') return <SetupForm kv={kv} initialRepo={repo} first onDone={(c, r) => { setClient(c); setRepo(r); setPhase('ready'); setView({ k: 'list' }); }} />;
-  if (phase === 'locked') return <PinGate repo={repo} blob={vault.current} onOpen={(token) => { try { setClient(new GithubClient(repo, token)); setPhase('ready'); } catch (e) { alert(msg(e)); } }}
-    onReset={async () => { await kv.remove(K_REPO); await kv.remove(K_VAULT); vault.current = ''; setPhase('setup'); }} />;
+  if (phase === 'setup') return <SetupForm kv={kv} initialRepo="" first onDone={(c, r, list, token) => { tokenRef.current = token; setClient(c); setRepo(r); setRepos(list); setPhase('ready'); setView({ k: 'list' }); }} />;
+  if (phase === 'locked') return <PinGate repo={repo} blob={vault.current} onOpen={(token) => { try { tokenRef.current = token; setClient(new GithubClient(repo, token)); setPhase('ready'); } catch (e) { alert(msg(e)); } }}
+    onReset={async () => { await resetAll(); vault.current = ''; setRepos([]); setPhase('setup'); }} />;
   if (!client) return null;
-  if (view.k === 'settings') return <SettingsView kv={kv} repo={repo} onBack={() => setView({ k: 'list' })} onLock={lock}
-    onSaved={(c, r) => { setClient(c); setRepo(r); setView({ k: 'list' }); }} onForget={async () => { await kv.remove(K_REPO); await kv.remove(K_VAULT); setClient(null); setPhase('setup'); }} />;
+  if (view.k === 'settings') return <SettingsView kv={kv} repo={repo} repos={repos} client={client} onBack={() => setView({ k: 'list' })} onLock={lock}
+    onRefreshed={(list) => { setRepos(list); void saveRepoState(kv, { repos: list, last: repo }); }}
+    onSaved={(c, r, list, token) => { tokenRef.current = token; setClient(c); setRepo(r); setRepos(list); setView({ k: 'list' }); }} onForget={async () => { await resetAll(); setClient(null); setRepos([]); setPhase('setup'); }} />;
   if (view.k === 'new') return <NewTask client={client} repo={repo} onBack={() => setView({ k: 'list' })} onCreated={(n) => setView({ k: 'detail', n })} />;
   if (view.k === 'detail') return <Detail client={client} n={view.n} onBack={() => setView({ k: 'list' })} />;
-  return <List client={client} repo={repo} onOpen={(n) => setView({ k: 'detail', n })} onNew={() => setView({ k: 'new' })} onSettings={() => setView({ k: 'settings' })} />;
+  return <List client={client} repo={repo} repos={repos} onPick={(n) => void pick(n)} onOpen={(n) => setView({ k: 'detail', n })} onNew={() => setView({ k: 'new' })} onSettings={() => setView({ k: 'settings' })} />;
 }
 
 function PinGate({ repo, blob, onOpen, onReset }: { repo: string; blob: string; onOpen: (token: string) => void; onReset: () => void }) {
@@ -85,22 +94,26 @@ function PinGate({ repo, blob, onOpen, onReset }: { repo: string; blob: string; 
   );
 }
 
-function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: string; first?: boolean; onDone: (c: GithubClient, repo: string) => void }) {
+function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: string; first?: boolean; onDone: (c: GithubClient, repo: string, repos: RepoEntry[], token: string) => void }) {
   const [repo, setRepo] = useState(initialRepo); const [token, setToken] = useState(''); const [pin, setPin] = useState(''); const [pin2, setPin2] = useState('');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const scan = async () => { try { const v = await scanRepo(); const p = v ? parseRepo(v) : null; if (p) setRepo(`${p.owner}/${p.repo}`); else setErr('QR kod repo nomi emas'); } catch (e) { setErr(msg(e)); } };
   const save = async () => {
     setErr('');
-    const p = parseRepo(repo); if (!p) { setErr('Repo nomi noto‘g‘ri. Format: egasi/nomi'); return; }
+    const manual = repo.trim() ? parseRepo(repo) : null; if (repo.trim() && !manual) { setErr('Repo nomi noto‘g‘ri. Format: egasi/nomi'); return; }
     if (token.trim().length < 20) { setErr('Token juda qisqa. GitHub fine-grained tokenini to‘liq kiriting.'); return; }
     if (!validPin(pin)) { setErr('PIN kamida 4 belgi bo‘lsin'); return; }
     if (pin !== pin2) { setErr('PIN lar bir xil emas'); return; }
     setBusy(true);
     try {
-      const c = new GithubClient(`${p.owner}/${p.repo}`, token.trim());
-      await c.ping();
-      await kv.set(K_REPO, `${p.owner}/${p.repo}`); await kv.set(K_VAULT, await encryptSecret(pin, JSON.stringify({ token: token.trim() })));
-      onDone(c, `${p.owner}/${p.repo}`);
+      const tk = token.trim();
+      let list = await new GithubClient(manual ? `${manual.owner}/${manual.repo}` : 'x/x', tk).discoverRepos();
+      if (manual) { const n = `${manual.owner}/${manual.repo}`; if (!list.some((r) => r.name === n)) list = [{ name: n, ready: false }, ...list]; }
+      if (!list.length) { setErr('Token hech bir repoga ruxsat bermaydi. Tokenda kerakli repolarni tanlang yoki repo nomini qo‘lda kiriting.'); setBusy(false); return; }
+      const prev = await loadRepoState(kv);
+      const last = manual ? `${manual.owner}/${manual.repo}` : (list.find((r) => r.name === prev?.last) ?? list.find((r) => r.ready) ?? list[0]).name;
+      await saveRepoState(kv, { repos: list, last }); await kv.set(K_VAULT, await encryptSecret(pin, JSON.stringify({ token: tk })));
+      onDone(new GithubClient(last, tk), last, list, tk);
     } catch (e) { setErr(msg(e)); }
     setBusy(false);
   };
@@ -108,8 +121,9 @@ function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: st
     <form className="cloud stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <h2><KeyRound size={18} style={{ verticalAlign: -3 }} /> {first ? 'Bulutni sozlash' : 'Sozlamalar'}</h2>
       <div className="card explain"><b>Bulut nima?</b><span>Kompyuter o‘chiq bo‘lsa ham ishlaydi: vazifani yozasiz, Claude uni GitHub orqali bajaradi. Token telefonda PIN bilan shifrlanib saqlanadi.</span></div>
-      <label>Repo (egasi/nomi)
-        <div className="row"><input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="ali/mening-loyiham" autoCapitalize="none" autoCorrect="off" />
+      <div className="card explain"><b>Bir marta sozlanadi</b><span>Tokenni yaratishda “All repositories” ni tanlasangiz, yangi loyihalar avtomatik qo‘shiladi.</span></div>
+      <label>Repo (ixtiyoriy, egasi/nomi)
+        <div className="row"><input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Bo‘sh qoldirsangiz token repolari topiladi" autoCapitalize="none" autoCorrect="off" />
           {Capacitor.isNativePlatform() && <button type="button" className="icon" aria-label="QR skanerlash" onClick={scan}><ScanLine size={18} /></button>}</div></label>
       <label>GitHub fine-grained token
         <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" /></label>
@@ -121,15 +135,17 @@ function SetupForm({ kv, initialRepo, first, onDone }: { kv: KV; initialRepo: st
   );
 }
 
-function SettingsView({ kv, repo, onBack, onLock, onSaved, onForget }: { kv: KV; repo: string; onBack: () => void; onLock: () => void; onSaved: (c: GithubClient, r: string) => void; onForget: () => void }) {
-  const [edit, setEdit] = useState(false);
+function SettingsView({ kv, repo, repos, client, onBack, onLock, onSaved, onForget, onRefreshed }: { kv: KV; repo: string; repos: RepoEntry[]; client: GithubClient; onBack: () => void; onLock: () => void; onSaved: (c: GithubClient, r: string, l: RepoEntry[], t: string) => void; onForget: () => void; onRefreshed: (l: RepoEntry[]) => void }) {
+  const [edit, setEdit] = useState(false); const [rb, setRb] = useState(false); const [rn, setRn] = useState('');
   if (edit) return <><button className="btn" onClick={() => setEdit(false)}><ArrowLeft size={20} />Orqaga</button><SetupForm kv={kv} initialRepo={repo} onDone={onSaved} /></>;
   return (
     <div className="cloud stack">
       <button className="btn" onClick={onBack}><ArrowLeft size={20} />Orqaga</button>
       <h2>Sozlamalar</h2>
-      <div className="task"><small>Repo</small><b>{repo}</b></div>
-      <button className="btn" onClick={() => setEdit(true)}><KeyRound size={20} />Repo / token / PIN ni o‘zgartirish</button>
+      <div className="task"><small>Joriy loyiha</small><b>{repo}</b><small className="dim">{repos.length} ta repo · {repos.filter((r) => r.ready).length} tasi Bulut tayyor</small></div>
+      <button className="btn" disabled={rb} onClick={async () => { setRb(true); setRn(''); try { const l = await client.discoverRepos(); onRefreshed(l.length ? l : repos); setRn(`${l.length} ta repo topildi`); } catch (e) { setRn(msg(e)); } setRb(false); }}><RefreshCw size={20} className={rb ? 'spin' : ''} />Repolarni yangilash</button>
+      {rn && <small className="dim">{rn}</small>}
+      <button className="btn" onClick={() => setEdit(true)}><KeyRound size={20} />Token / PIN ni o‘zgartirish</button>
       <button className="btn" onClick={onLock}><Lock size={20} />Qulflash</button>
       <button className="btn bad" onClick={() => { if (confirm('Token va repo bu qurilmadan o‘chiriladi. Davom etasizmi?')) onForget(); }}>Saqlangan ma‘lumotni o‘chirish</button>
     </div>
@@ -159,11 +175,16 @@ function usePoll<T>(fn: () => Promise<T>, ms: number | ((d: T | null) => number 
   return { data, error, loading, reload };
 }
 
-function List({ client, repo, onOpen, onNew, onSettings }: { client: GithubClient; repo: string; onOpen: (n: number) => void; onNew: () => void; onSettings: () => void }) {
+function List({ client, repo, repos, onPick, onOpen, onNew, onSettings }: { client: GithubClient; repo: string; repos: RepoEntry[]; onPick: (n: string) => void; onOpen: (n: number) => void; onNew: () => void; onSettings: () => void }) {
   const { data, error, loading, reload } = usePoll<TaskItem[]>(() => client.listTasks(), (d) => pollInterval(d?.some((t) => t.status === 'queued' || t.status === 'running') ? 'running' : undefined, document.hidden));
   return (
     <div className="cloud stack">
-      <div className="between"><div><h2>Vazifalar</h2><small className="dim">{repo}</small></div>
+      <div className="between"><div><h2>Vazifalar</h2>
+        <label className="dim" style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>Loyiha:
+          <select aria-label="Loyiha" value={repo} onChange={(e) => onPick(e.target.value)}>
+            {repos.map((r) => <option key={r.name} value={r.name}>{r.name} — {readyLabel(r)}</option>)}
+          </select></label>
+        {repos.find((r) => r.name === repo)?.ready === false && <small className="dim">Bu loyihada bulut yoqilmagan: kompyuterda “Bulutni yoqish” ni bosing.</small>}</div>
         <div className="row"><button className="icon sq" aria-label="Yangilash" onClick={reload}><RefreshCw size={20} className={loading ? 'spin' : ''} /></button>
           <button className="icon sq" aria-label="Sozlamalar" onClick={onSettings}><Settings size={20} /></button></div></div>
       {error && <div className="err">{error}</div>}
@@ -236,6 +257,7 @@ function Detail({ client, n, onBack }: { client: GithubClient; n: number; onBack
       {d && <>
         <div className="stack" style={{ gap: 6 }}><div className="row" style={{ alignItems: 'center' }}><Chip s={d.status} /><small className="dim">#{d.number} · {RUN_TEXT(d)}</small></div><h2>{d.title}</h2></div>
         <Timeline d={d} />
+        {d.status === 'error' && d.reason && <div className="err">{d.reason}</div>}
         {d.body && <p className="dim" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{d.body}</p>}
         <section className="card"><h3>Claude izohi</h3>{d.comment ? <pre className="pre">{d.comment}</pre> : <div className="dim" >Claude hali izoh yozmadi.</div>}</section>
         {d.pull && <section className="card"><div className="between"><h3>O‘zgarishlar</h3><span className="file"><i className="add">+{d.additions}</i>&nbsp;<i className="del">-{d.deletions}</i></span></div>

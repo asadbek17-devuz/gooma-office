@@ -25,3 +25,5 @@ export async function defaultKV(): Promise<KV> {
 
 export const K_REPO = 'gooma.cloud.repo';
 export const K_VAULT = 'gooma.cloud.vault';
+export const K_REPOS = 'gooma.cloud.repos';
+export const K_LAST = 'gooma.cloud.last';

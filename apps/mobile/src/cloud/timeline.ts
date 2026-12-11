@@ -17,7 +17,7 @@ const minutes = (ms: number) => Math.max(0, Math.floor(ms / 60000));
 
 export function buildTimeline(d: TimelineInput, now = Date.now()): { steps: Step[]; elapsedMin: number; estimate?: string } {
   const start = Date.parse(d.createdAt);
-  const finished = d.status === 'ready' || d.status === 'error' || d.status === 'merged' || d.status === 'closed';
+  const finished = (d.status === 'sent' && d.run?.status === 'completed') || d.status === 'ready' || d.status === 'error' || d.status === 'merged' || d.status === 'closed';
   const end = finished && d.run?.updated_at ? Date.parse(d.run.updated_at) : now;
   const elapsedMin = minutes(end - start);
   const runMin = d.run ? minutes((finished && d.run.updated_at ? Date.parse(d.run.updated_at) : now) - Date.parse(d.run.created_at)) : 0;

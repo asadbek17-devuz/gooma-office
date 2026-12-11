@@ -67,3 +67,37 @@ describe('Cloud (gh mock)', () => {
     expect(JSON.parse(calls[2].input!)).toMatchObject({ title: 'T', labels: ['gooma'] });
   });
 });
+
+describe('bir tugmali yoqish va kalit', () => {
+  const mk = (over: Record<string, { ok: boolean; stdout?: string; stderr?: string }> = {}) => {
+    const calls: { args: string[]; input?: string }[] = [];
+    const gh: GhRunner = async (args, o) => { calls.push({ args, input: o?.input }); const k = args.slice(0, 2).join(' ');
+      const r = over[k] ?? { ok: true, stdout: k === 'api user' ? 'ali' : '' }; return { ok: r.ok, stdout: r.stdout ?? '', stderr: r.stderr ?? '' }; };
+    const git = async (args: string[]) => ({ ok: !(args[0] === 'remote' && !over.hasRemote), stdout: args[0] === 'rev-list' ? '0' : '', stderr: '' });
+    return { calls, cloud: new Cloud({ gh, git: git as never }) };
+  };
+  it('hamma qadam: workflow, secret (stdin), ruxsat, yorliq', async () => {
+    const p = tmp(); const { calls, cloud } = mk({ hasRemote: { ok: true } });
+    const KEY = 'sk-ant-oat01-' + 'x'.repeat(30);
+    const r = await cloud.enableAll({ path: p, name: 'app', url: 'git@github.com:ali/app.git', key: KEY });
+    expect(r.ok).toBe(true); expect(r.steps.map((s) => s.id)).toEqual(['repo', 'workflow', 'secret', 'permissions', 'label']);
+    const sec = calls.find((c) => c.args[0] === 'secret'); expect(sec?.input).toBe(KEY); expect(sec?.args.join(' ')).not.toContain(KEY);
+    expect(calls.some((c) => c.args.join(' ').includes('default_workflow_permissions=write'))).toBe(true);
+    expect(calls.some((c) => c.args[0] === 'label' && c.args.includes('gooma'))).toBe(true);
+    expect(JSON.stringify(r)).not.toContain(KEY);
+  });
+  it('gh kirmagan bo\'lsa to\'xtaydi; secret xatosi qizil', async () => {
+    const { cloud } = mk({ 'api user': { ok: false, stderr: 'x' } });
+    const r = await cloud.enableAll({ path: tmp(), name: 'a', url: 'git@github.com:a/b.git', key: 'k'.repeat(30) });
+    expect(r.ok).toBe(false); expect(r.steps).toHaveLength(1);
+    const m = mk({ 'secret set': { ok: false, stderr: 'boom' } });
+    const r2 = await m.cloud.enableAll({ path: tmp(), name: 'a', url: 'git@github.com:a/b.git', key: 'k'.repeat(30) });
+    expect(r2.steps.find((s) => s.id === 'secret')?.ok).toBe(false);
+  });
+  it('keyHealth: Invalid bearer token topilsa invalid', async () => {
+    const run = JSON.stringify([{ databaseId: 5, status: 'completed', conclusion: 'failure' }]);
+    expect((await mk({ 'run list': { ok: true, stdout: run }, 'run view': { ok: true, stdout: 'Error: Invalid bearer token' } }).cloud.keyHealth('a/b')).state).toBe('invalid');
+    expect((await mk({ 'run list': { ok: true, stdout: run }, 'run view': { ok: true, stdout: 'other' } }).cloud.keyHealth('a/b')).state).toBe('unknown');
+    expect((await mk({ 'run list': { ok: true, stdout: '[]' } }).cloud.keyHealth('a/b')).state).toBe('unknown');
+  });
+});

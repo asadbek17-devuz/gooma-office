@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, safeStorage, session, shell } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { qrDataUrl, startRemoteServer, pickProjectDir, publishUrl, Tunnel, findCloudflared, assetName, checkBinary, type RemoteServer, type CreateRequest, type TeamPreset } from '@gooma/remote';
 import { ROLES, type TeamConfig, type RoleId } from '@gooma/shared';
 import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
-import { createEngine, connectClaude, type ConnectHandle } from '@gooma/engine';
+import { createEngine, createKeyStore, connectClaude, type ConnectHandle } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
 import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@gooma/db';
 import { registerNvim, closeAllNvim } from './nvim';
@@ -422,6 +422,17 @@ function registerIpc() {
   });
   h('gooma:cloud.connectCancel', () => { connecting?.cancel(); });
   h('gooma:cloud.connectCode', (c: string) => { connecting?.submitCode(String(c)); });
+  // Claude kaliti bir marta: safeStorage bilan shifrlanadi; renderer'ga faqat {saved, savedAt} qaytadi.
+  const keys = () => createKeyStore(safeStorage, userDir(requireUser().id));
+  h('gooma:cloud.keyStatus', () => keys().status());
+  h('gooma:cloud.keySave', async (t: string) => { const r = await keys().save(String(t)); return r.ok ? { ok: true, saved: true, savedAt: r.savedAt } : { ok: false, error: r.error, saved: false }; });
+  h('gooma:cloud.keyRemove', () => keys().remove());
+  h('gooma:cloud.enableAll', async (pid: string) => {
+    const key = keys().read(); if (!key) return { ok: false, steps: [], error: 'Avval Claude kalitini saqlang' };
+    const r = await (await getEngine()).cloudPlus.enableAll(String(pid), key);
+    return { ok: r.ok, steps: r.steps, repo: r.repo };
+  });
+  h('gooma:cloud.keyHealth', async (pid: string) => (await getEngine()).cloudPlus.keyHealth(String(pid)));
   h('gooma:cloud.tasks', async (pid: string) => (await getEngine()).cloud.tasks(String(pid)));
   h('gooma:cloud.merge', async (pid: string, pr: number) => (await getEngine()).cloud.merge(String(pid), Number(pr)));
   h('gooma:cloud.comment', async (pid: string, n: number, text: string) => (await getEngine()).cloud.comment(String(pid), Number(n), String(text)));

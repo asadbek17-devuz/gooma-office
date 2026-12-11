@@ -35,8 +35,8 @@ Kalitlarni chatga, skrinshotga yoki kodga qo'ymang.
 
 ## Ishlanmoqda
 
-- Bulutni **bir martalik** qilish: bitta Claude kaliti va bitta telefon tokeni barcha loyihalarga.
-- Telefonda vazifa holatini to'g'ri ko'rsatish ("Navbatda" o'rniga "PR tayyor").
+- Bulut endi bir martalik: kompyuterda "Claude kalitini saqlash (bir marta)" + "Bulutni yoqish"; telefonda bitta token, repolar ro'yxatdan tanlanadi (haqiqiy qurilmada sinalmagan).
+- Telefonda vazifa holati tuzatildi (PR tayyor, Bajarildi, Xato).
 - gooma'dagi "Claude kalitini bir bosishda ulash" tugmasi haqiqiy sharoitda qotib qoldi — tuzatiladi.
 
 ## Haqiqiy qurilmada hali sinalmagan

@@ -278,7 +278,7 @@ export const adminApi: AdminBridge | undefined = window.gooma ? window.gooma.adm
 
 /** Brauzer (mock) rejimi uchun bulut demo ma'lumotlari. */
 function createMockCloud(): NonNullable<GoomaBridge['cloud']> {
-  let secret = false, workflow = false; const iso = () => new Date().toISOString();
+  let secret = false, workflow = false, keySaved = false; const iso = () => new Date().toISOString();
   const tasks: import('@gooma/shared').CloudTask[] = [
     { number: 12, title: 'Kirish sahifasiga "parolni unutdim" qo‘shish', url: '#', status: 'ready', createdAt: iso(), pr: { number: 13, url: '#', merged: false } },
     { number: 11, title: 'README ni yangilash', url: '#', status: 'running', createdAt: iso() },
@@ -290,6 +290,13 @@ function createMockCloud(): NonNullable<GoomaBridge['cloud']> {
     createRepo: async () => ({ ok: true, repo: 'demo/loyiha' }),
     installWorkflow: async () => { workflow = true; return { ok: true, changed: true, pushed: true }; },
     setSecret: async () => { secret = true; return { ok: true }; },
+    keyStatus: async () => ({ saved: keySaved, savedAt: keySaved ? iso() : undefined }),
+    keySave: async () => { keySaved = true; return { ok: true, saved: true, savedAt: iso() }; },
+    keyRemove: async () => { keySaved = false; return { ok: true }; },
+    enableAll: async () => { secret = true; workflow = true; return { ok: true, repo: 'demo/loyiha', steps: [
+      { id: 'repo', label: 'Repo ulangan', ok: true, detail: 'demo/loyiha' }, { id: 'workflow', label: 'Workflow yozildi va push qilindi', ok: true },
+      { id: 'secret', label: 'Claude kaliti GitHub secret ga yozildi', ok: true }, { id: 'permissions', label: 'Actions PR ochish ruxsati', ok: true }, { id: 'label', label: 'gooma yorlig‘i', ok: true }] }; },
+    keyHealth: async () => ({ state: 'ok' as const, detail: 'Oxirgi run muvaffaqiyatli tugagan' }),
     tasks: async () => ({ ok: true, tasks: tasks.map((t) => ({ ...t })) }),
     merge: async (_p, n) => { const t = tasks.find((x) => x.pr?.number === n); if (t) { t.status = 'merged'; t.pr!.merged = true; } return { ok: true }; },
     comment: ok,

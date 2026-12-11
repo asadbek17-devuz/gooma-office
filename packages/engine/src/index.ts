@@ -8,6 +8,7 @@ export async function createEngine(opts: EngineOptions): Promise<Engine> {
 }
 export { TeamSync } from './sync.js';
 export { readTeam, writeTeam, readProgresses, writeProgress, localIdentity, verifyRemote, cloneRepo } from './team.js';
+export { createKeyStore, type KeyStore, type SafeStorageLike } from './keystore.js';
 export { Cloud, buildWorkflow, writeWorkflow, workflowPath, slugFromRemote } from './cloud.js';
 export { connectClaude, stripAnsi, parseToken, parseUrl, allowedAuthUrl, type ConnectState, type ConnectResult, type ConnectHandle } from './claudeconnect.js';
 export { readReja, writeReja, importReja, mergeTable, distribute, slugKey } from './reja.js';

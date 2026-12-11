@@ -45,6 +45,9 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cloudOn, setCloudOn] = useState(false);
+  const [keySaved, setKeySaved] = useState(false);
+  useEffect(() => { void bridge.cloud?.keyStatus?.().then((k) => setKeySaved(!!k.saved)).catch(() => {}); }, []);
   const total = Object.values(team).reduce((a, b) => a + (b ?? 0), 0);
   const bump = (id: RoleId, d: number) => {
     const r = ROLES[id];
@@ -57,6 +60,9 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
     setBusy(true);
     const t = { ...team, pm: 1 };
     await bridge.send({ type: 'project.create', name: name.trim(), path: path.trim(), team: t });
+    if (cloudOn && keySaved && bridge.cloud?.enableAll) { // yaratilgandan keyin bir tugmali oqim (xato bo'lsa loyiha baribir yaratilgan)
+      try { const p = (await bridge.listProjects()).find((x) => x.path === path.trim()); if (p) await bridge.cloud.enableAll(p.id); } catch { /* Bulut panelidan qayta urinish mumkin */ }
+    }
     onCreated(name.trim());
   };
   return (
@@ -100,6 +106,8 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
             <h3>Loyiha</h3>
             <label>Nomi<input value={name} onChange={(e) => onName(e.target.value)} placeholder="online-dokon" /></label>
             <label>Papkasi<div className="pathrow"><input className="mono" value={path} onChange={(e) => { setPath(e.target.value); setPathEdited(true); }} placeholder="Loyiha nomidan avtomatik to‘ldiriladi" /><button type="button" className="btn" onClick={pick}><FolderOpen size={16} />Tanlash</button></div></label>
+            <label className="row" style={{ alignItems: 'center', gap: 8 }}><input type="checkbox" style={{ width: 'auto' }} checked={cloudOn} disabled={!keySaved} onChange={(e) => setCloudOn(e.target.checked)} />Bulutni ham yoqish</label>
+            {!keySaved && <span className="tiny muted">Avval Bulut panelida Claude kalitini bir marta saqlang.</span>}
           </div>
           <div className="card">
             <h3>PM hisobot beradi</h3>

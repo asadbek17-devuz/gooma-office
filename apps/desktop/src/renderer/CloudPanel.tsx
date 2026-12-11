@@ -1,6 +1,6 @@
 import './team.css';
 import { useCallback, useEffect, useState } from 'react';
-import { CLOUD_DEFAULT_MODEL, CLOUD_SECRET, CLOUD_STATUS_LABEL, type CloudInfo, type CloudTask, type ClaudeConnectState, type Project } from '@gooma/shared';
+import { CLOUD_DEFAULT_MODEL, CLOUD_SECRET, CLOUD_STATUS_LABEL, type CloudEnableResult, type CloudKeyHealth, type CloudKeyStatus, type CloudInfo, type CloudTask, type ClaudeConnectState, type Project } from '@gooma/shared';
 import { Check, Cloud, KeyRound, Loader2, Copy, ExternalLink, GitMerge, Plus, RefreshCw, X } from 'lucide-react';
 import { bridge } from './bridge';
 
@@ -35,6 +35,29 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
   const [qr, setQr] = useState('');
   const [fix, setFix] = useState<{ n: number; text: string } | null>(null);
   const [nt, setNt] = useState({ title: '', body: '' });
+  const [key, setKey] = useState<CloudKeyStatus | null>(null);
+  const [keyTok, setKeyTok] = useState('');
+  const [enable, setEnable] = useState<(CloudEnableResult & { error?: string }) | null>(null);
+  const [health, setHealth] = useState<CloudKeyHealth | null>(null);
+  const loadKey = useCallback(async () => { if (api?.keyStatus) setKey(await api.keyStatus().catch(() => null)); }, [api]);
+  useEffect(() => { void loadKey(); }, [loadKey]);
+  const saveKey = async () => {
+    const t = keyTok; setKeyTok(''); setBusy('key'); setMsg(null);
+    try { const r = await api!.keySave!(t); setMsg(r.ok ? { ok: true, text: 'Claude kaliti shifrlab saqlandi (bir marta)' } : { ok: false, text: r.error ?? 'Xato' }); await loadKey(); }
+    catch (e) { setMsg({ ok: false, text: String((e as Error).message ?? e) }); }
+    setBusy('');
+  };
+  const removeKey = async () => { await api!.keyRemove?.(); setHealth(null); await loadKey(); setMsg({ ok: true, text: 'Saqlangan kalit o‘chirildi' }); };
+  const enableAll = async () => {
+    setBusy('enable'); setMsg(null); setEnable(null); setHealth(null);
+    try { setEnable(await api!.enableAll!(pid)); } catch (e) { setMsg({ ok: false, text: String((e as Error).message ?? e) }); }
+    setBusy(''); await check();
+  };
+  const testKey = async () => {
+    setBusy('health');
+    try { setHealth(await api!.keyHealth!(pid)); } catch (e) { setHealth({ state: 'unknown', detail: String((e as Error).message ?? e) }); }
+    setBusy('');
+  };
 
   const check = useCallback(async () => { if (api) setInfo(await api.info(pid).catch(() => null)); }, [api, pid]);
   const loadTasks = useCallback(async () => {
@@ -85,6 +108,34 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
         </div>
         <span className="tiny muted">Kompyuter o‘chiq bo‘lsa ham telefondan vazifa bering: Claude GitHub Actions’da, loyihangizning yopiq repo’sida ishlaydi.</span>
 
+        {api.enableAll && <div className="stepbox">
+          <div className="stephead"><KeyRound size={14} />Bir martalik sozlash</div>
+          {key?.saved ? (
+            <div className="row" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <span className="tiny"><Check size={12} /> Claude kaliti saqlangan ({key.savedAt ? new Date(key.savedAt).toLocaleDateString('uz-UZ') : ''})</span>
+              <button className="btn" onClick={() => void removeKey()}>Kalitni o‘chirish</button>
+            </div>
+          ) : (
+            <>
+              <span className="tiny muted">Claude kalitini (terminalda <code>claude setup-token</code>) bir marta kiriting. U shu kompyuterda shifrlanib saqlanadi va barcha loyihalar uchun ishlatiladi.</span>
+              <div className="row"><input type="password" autoComplete="off" spellCheck={false} value={keyTok} onChange={(e) => setKeyTok(e.target.value)} placeholder="sk-ant-oat01-…" />
+                <button className="btn primary" disabled={!keyTok.trim() || !!busy} onClick={() => void saveKey()}>Claude kalitini saqlash (bir marta)</button></div>
+            </>
+          )}
+          <div className="row"><button className="btn primary" disabled={!key?.saved || !!busy} onClick={() => void enableAll()}>
+            {busy === 'enable' ? <Loader2 size={14} style={{ animation: 'sp .8s linear infinite' }} /> : <Cloud size={14} />}Bulutni yoqish</button></div>
+          {enable && <ul className="help" style={{ listStyle: 'none', paddingLeft: 0, margin: 0 }}>
+            {enable.steps.map((st) => <li key={st.id} className={st.ok ? '' : 'muted'}>{st.ok ? <Check size={12} /> : <X size={12} />} {st.label}{st.detail ? ` — ${st.detail}` : ''}</li>)}
+            {enable.error && <li className="muted">{enable.error}</li>}
+          </ul>}
+          {info?.secret && key?.saved && <div className="row" style={{ alignItems: 'center', gap: 8 }}>
+            {health?.state === 'invalid' ? <span className="msg bad">Kalit yaroqsiz — yangilang</span>
+              : <span className="tiny"><Check size={12} /> Kalit qo‘yilgan{key.savedAt ? ` (${new Date(key.savedAt).toLocaleDateString('uz-UZ')})` : ''}{health?.state === 'ok' ? ' · oxirgi run muvaffaqiyatli' : ''}</span>}
+            {health && health.state === 'unknown' && <span className="tiny muted">{health.detail}</span>}
+            <button className="btn" disabled={!!busy} onClick={() => void testKey()}>{busy === 'health' ? 'Tekshirilmoqda…' : 'Sinash'}</button>
+          </div>}
+        </div>}
+
         <Step n={1} ok={repoOk} title="GitHub repo ulangan">
           {repoOk ? <span className="tiny">Repo: <b className="mono">{info!.repo}</b>{info!.ghUser ? ` · gh: ${info!.ghUser}` : ''}</span> : (
             <>
@@ -102,8 +153,9 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
           <div className="row"><button className="btn primary" disabled={!repoOk || !!busy} onClick={() => void run('wf', () => api.installWorkflow(pid, model.trim() || undefined), 'Workflow qo‘shildi va push qilindi')}>{busy === 'wf' ? 'Yozilmoqda…' : info?.workflow ? 'Yangilash va push qilish' : 'Workflow faylini qo‘shish'}</button></div>
         </Step>
 
-        <Step n={3} ok={info?.secret ?? null} title="Claude kaliti (obunangiz)">
-          {info?.secret && !connecting && <div className="msg ok" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Check size={14} />Claude kaliti ulangan</div>}
+        <details><summary className="tiny muted">Boshqa usullar</summary>
+        <Step n={3} ok={info?.secret ?? null} title="Boshqa usullar (Claude kaliti)">
+          {info?.secret && !connecting && <div className="msg ok" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Check size={14} />Kalit qo‘yilgan{key?.savedAt ? ` (${new Date(key.savedAt).toLocaleDateString('uz-UZ')})` : ''}</div>}
           {api.connectClaude && <>
             <span className="tiny muted">Brauzer ochiladi: Claude’da “Authorize” ni bosing. Kalit avtomatik GitHub’ga yoziladi (ko‘rsatilmaydi va saqlanmaydi).</span>
             <div className="row">
@@ -128,6 +180,7 @@ export function CloudPanel({ project, onClose }: { project: Project; onClose: ()
             <span className="tiny muted">Qo‘lda: GitHub repo &gt; Settings &gt; Secrets and variables &gt; Actions &gt; New repository secret, nomi: <code>{CLOUD_SECRET}</code>.</span>
           </details>
         </Step>
+        </details>
 
         <Step n={4} ok={null} title="Telefon uchun kalit">
           <ol className="help"><li>GitHub &gt; Settings &gt; Developer settings &gt; Fine-grained tokens &gt; Generate.</li>

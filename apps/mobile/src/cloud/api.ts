@@ -1,3 +1,4 @@
+import { WORKFLOW_PATH, type RepoEntry } from './repos';
 import { CLOUD_LABEL, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo, type CloudStatus, type GhIssue, type GhPull, type GhRun } from '@gooma/shared';
 
 export class CloudError extends Error { constructor(msg: string, readonly status = 0) { super(msg); } }
@@ -6,7 +7,7 @@ export interface TaskItem { number: number; title: string; status: CloudStatus; 
 export interface FileChange { filename: string; additions: number; deletions: number; status: string }
 export interface TaskDetail {
   number: number; title: string; body: string; status: CloudStatus; url: string; createdAt: string;
-  comment?: string; commentUrl?: string; run?: GhRun; pull?: GhPull; files: FileChange[]; additions: number; deletions: number;
+  reason?: string; comment?: string; commentUrl?: string; run?: GhRun; pull?: GhPull; files: FileChange[]; additions: number; deletions: number;
 }
 type GhComment = { body?: string | null; html_url: string; user?: { type?: string; login?: string }; created_at: string; updated_at?: string };
 
@@ -69,18 +70,18 @@ export class GithubClient {
       this.req<GhIssue[]>(`/issues?labels=${CLOUD_LABEL}&state=all&per_page=50&sort=created&direction=desc`), this.runs(), this.pulls(),
     ]);
     return issues.filter((i) => !i.pull_request).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-      .map((i) => { const d = deriveStatus(i, runs, pulls); return { number: i.number, title: i.title, status: d.status, createdAt: i.created_at, url: i.html_url, prNumber: d.pull?.number }; });
+      .map((i) => { const d = deriveStatus(i, runs, pulls, issues); return { number: i.number, title: i.title, status: d.status, createdAt: i.created_at, url: i.html_url, prNumber: d.pull?.number }; });
   }
 
   async getTask(n: number): Promise<TaskDetail> {
     const [issue, comments, runs, pulls] = await Promise.all([this.req<GhIssue>(`/issues/${n}`), this.req<GhComment[]>(`/issues/${n}/comments?per_page=100`), this.runs(), this.pulls()]);
-    const d = deriveStatus(issue, runs, pulls);
+    const d = deriveStatus(issue, runs, pulls, [issue]);
     const bot = [...comments].reverse().find((c) => c.user?.type === 'Bot' || /\[bot\]$/.test(c.user?.login ?? ''));
     let files: FileChange[] = [];
     if (d.pull) files = (await this.req<FileChange[]>(`/pulls/${d.pull.number}/files?per_page=100`).catch(() => [])).map((f) => ({ filename: f.filename, additions: f.additions, deletions: f.deletions, status: f.status }));
     return {
       number: n, title: issue.title, body: issue.body ?? '', status: d.status, url: issue.html_url, createdAt: issue.created_at,
-      comment: bot?.body ? plainText(bot.body) : undefined, commentUrl: bot?.html_url, run: d.run, pull: d.pull, files,
+      comment: bot?.body ? plainText(bot.body) : undefined, commentUrl: bot?.html_url, run: d.run, pull: d.pull, reason: d.reason, files,
       additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0),
     };
   }
@@ -102,6 +103,18 @@ export class GithubClient {
     await this.req(`/issues/${target}/comments`, { method: 'POST', body: { body: `@claude ${t}` } });
   }
   async close(n: number): Promise<void> { await this.req(`/issues/${n}`, { method: 'PATCH', body: { state: 'closed', state_reason: 'not_planned' } }); }
+  /** Token ruxsat bergan repolar (fine-grained token faqat berilganlarini qaytaradi); gooma workflow bori "tayyor". */
+  async discoverRepos(): Promise<RepoEntry[]> {
+    const list = await this.req<{ full_name: string; archived?: boolean }[]>('https://api.github.com/user/repos?per_page=100&sort=updated');
+    const names = list.filter((r) => !r.archived).map((r) => r.full_name);
+    const out: RepoEntry[] = [];
+    for (let i = 0; i < names.length; i += 10) {
+      out.push(...await Promise.all(names.slice(i, i + 10).map(async (name) => {
+        try { await this.req(`https://api.github.com/repos/${name}/contents/${WORKFLOW_PATH}`); return { name, ready: true }; } catch { return { name, ready: false }; }
+      })));
+    }
+    return out;
+  }
   /** Token va repo ishlashini tekshiradi. */
   async ping(): Promise<void> { await this.req(''); }
 }
