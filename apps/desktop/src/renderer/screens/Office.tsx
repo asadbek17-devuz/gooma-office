@@ -3,14 +3,28 @@ import { createOffice } from '@gooma/office';
 import type { ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
-import { Choice } from '../Choice';
-import { Pause, Play, Users, SendHorizontal, X, ShieldAlert, FileText, ListChecks, Activity, SquareTerminal, Settings, Smartphone, LayoutList } from 'lucide-react';
+import { ChoiceStepper } from '../Choice';
+import { Pause, Play, Users, SendHorizontal, X, ShieldAlert, FileText, ListChecks, Activity, SquareTerminal, Settings, Smartphone, LayoutList, ChevronDown, PanelRight, CheckCircle2 } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { OfficeState } from '../state';
 import { NvimPanel } from '../NvimPanel';
 import { UserMenu } from '../auth';
 import { RemoteModal } from '../RemoteModal';
 import { ProgressPanel } from '../ProgressPanel';
 import { PHASES, fmtMin } from '../format';
+
+function Section({ id, icon, title, count, open, onToggle, children }: { id: string; icon: ReactNode; title: string; count?: number; open: boolean; onToggle: (id: string) => void; children: ReactNode }) {
+  return (
+    <section className={'acc' + (open ? ' open' : '')}>
+      <button type="button" className="acch" aria-expanded={open} onClick={() => onToggle(id)}>
+        <span className="ih">{icon}{title}</span>
+        {count !== undefined && count > 0 && <span className="cbadge">{count}</span>}
+        <ChevronDown size={16} className="chev" />
+      </button>
+      <div className="accb"><div className="acci">{children}</div></div>
+    </section>
+  );
+}
 
 type Handle = Awaited<ReturnType<typeof createOffice>>;
 interface Props {
@@ -37,6 +51,10 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
   const [cfg, setCfg] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [side, setSide] = useState(false);
+  const [decided, setDecided] = useState<{ id: string; q: string; a: string }[]>([]);
+  const [secs, setSecs] = useState<Record<string, boolean>>({ pm: true, dec: false, rep: false, tasks: false, feed: false });
+  const toggle = (id: string) => setSecs((m) => ({ ...m, [id]: !m[id] }));
   const nvReady = nvAvail && nvOn;
 
   useEffect(() => { void bridge.nvim?.available().then(setNvAvail).catch(() => {}); }, []);
@@ -91,6 +109,8 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
   const u = state.usage;
   const used = Math.min(100, u?.limitUsedPct ?? 0);
   const saved = u ? Math.min(100 - used, (u.savedTokens / Math.max(1, u.inputTokens + u.outputTokens + u.savedTokens)) * 100) : 0;
+  const pg = state.progress;
+  const estimating = !!pg && (pg.phase === 'planning' || pg.phase === 'architecture' || (pg.remainingMin <= 0 && pg.progress < 100));
   const ag = drawer ? state.agents[drawer] : undefined;
 
   return (
@@ -104,7 +124,7 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
         <button className={'ppill' + (pgOpen ? ' on' : '')} title="Progress" onClick={() => setPgOpen((v) => !v)}>
           <LayoutList size={16} />
           {state.progress ? <><span>{PHASES.find(([id]) => id === state.progress!.phase)?.[1]}</span><b>{Math.round(state.progress.progress)}%</b>
-            <span className="tiny muted">~{fmtMin(state.progress.remainingMin)} qoldi</span></> : <span>Progress</span>}
+            <span className="tiny muted">{estimating ? 'baholanmoqda…' : `~${fmtMin(state.progress.remainingMin)} qoldi`}</span></> : <span>Progress</span>}
         </button>
         <button className="btn" onClick={onTogglePause}>{paused ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>
         <button className="btn" onClick={onTeam}><Users size={16} />Jamoa</button>
@@ -118,6 +138,9 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
             </div>}
           </div>
         )}
+        <button className={'btn sidebtn' + (side ? ' on' : '')} aria-label="Yon panel" title="Yon panel" onClick={() => setSide((v) => !v)}>
+          <PanelRight size={16} />{state.choices.length > 0 && <span className="cbadge">{state.choices.length}</span>}
+        </button>
         <UserMenu />
       </header>
       {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
@@ -127,22 +150,28 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
           {toast && <div className="toast">{toast}</div>}
           {nvOpen && <NvimPanel cwd={project.path} onClose={() => setNvOpen(false)} onExternal={external} />}
         </div>
-        <aside>
-          {state.choices.map((c) => (
-            <Choice key={c.id} choice={c} onPick={(optionId, custom) => {
+        {side && <div className="scrim" onClick={() => setSide(false)} />}
+        <aside className={side ? 'show' : ''}>
+          {state.choices.length > 0 && (
+            <ChoiceStepper choices={state.choices} onPick={(c, optionId, custom) => {
               void bridge.send({ type: 'pm.choose', projectId: project.id, choiceId: c.id, optionId, custom });
+              const a = custom ?? c.options.find((o) => o.id === optionId)?.title ?? '';
+              setDecided((d) => [{ id: c.id, q: c.question, a }, ...d].slice(0, 20));
               onChoiceDone(c.id);
             }} />
-          ))}
-          <section className="report">
-            <h3 className="ih"><FileText size={16} />PM hisoboti</h3>
+          )}
+          {decided.length > 0 && (
+            <Section id="dec" icon={<CheckCircle2 size={16} />} title="Qarorlar" count={decided.length} open={secs.dec} onToggle={toggle}>
+              {decided.map((d) => <div className="dchip" key={d.id}><span className="tiny muted">{d.q}</span><b>Tanlandi: {d.a}</b></div>)}
+            </Section>
+          )}
+          <Section id="rep" icon={<FileText size={16} />} title="PM hisoboti" count={state.report?.summary.length} open={secs.rep} onToggle={toggle}>
             {state.report ? (<>
-              <ul>{state.report.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
-              {state.report.needsFromUser.length > 0 && <div className="needs"><b>Sizdan kerak:</b><ul>{state.report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></div>}
-            </>) : <p className="tiny">Hisobot hali yo'q</p>}
-          </section>
-          <section>
-            <h3 className="ih"><ListChecks size={16} />Kvestlar</h3>
+              <ul className="rlist">{state.report.summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              {state.report.needsFromUser.length > 0 && <div className="needs"><b>Sizdan kerak:</b><ul className="rlist">{state.report.needsFromUser.map((s, i) => <li key={i}>{s}</li>)}</ul></div>}
+            </>) : <p className="tiny muted">Hisobot hali yo'q</p>}
+          </Section>
+          <Section id="tasks" icon={<ListChecks size={16} />} title="Kvestlar" count={state.tasks.length} open={secs.tasks} onToggle={toggle}>
             {state.tasks.length === 0 && <p className="tiny muted">Vazifalar yo'q</p>}
             {state.tasks.map((t) => (
               <div className="task" key={t.id}>
@@ -150,13 +179,12 @@ export function Office({ project, state, buffer, sink, paused, onTogglePause, ap
                 <div className="bar thin"><i className={'used ' + t.status} style={{ width: t.progress + '%' }} /></div>
               </div>
             ))}
-          </section>
-          <section className="feed">
-            <h3 className="ih"><Activity size={16} />Faollik</h3>
+          </Section>
+          <Section id="feed" icon={<Activity size={16} />} title="Faollik" count={state.feed.length} open={secs.feed} onToggle={toggle}>
             {state.feed.map((f, i) => (
               <div className="fi" key={i}><b style={{ color: f.color }}>{f.who}</b> {f.text}</div>
             ))}
-          </section>
+          </Section>
         </aside>
         {drawer && (
           <div className="drawer">

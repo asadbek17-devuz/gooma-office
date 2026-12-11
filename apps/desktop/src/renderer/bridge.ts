@@ -36,13 +36,23 @@ function createMock(): GoomaBridge {
           emit({ type: 'agent.spawned', agent, projectId: d.id });
         });
         startDemoProgress((p) => { if (!paused()) emit({ type: 'progress', progress: p, projectId: d.id }); }, d.id, d.every);
-        if (di === 1) setTimeout(() => emit({ type: 'pm.options', projectId: d.id, choice: {
-          id: 'demo-pay', question: 'To‘lov tizimi qaysi bo‘lsin?', allowCustom: true,
-          advice: 'Click eng keng tarqalgan va hujjatlari tayyor.',
-          options: [
-            { id: 'click', title: 'Click', detail: 'Eng ko‘p foydalanuvchi', recommended: true },
+        if (di === 1) setTimeout(() => {
+          const mk = (id: string, question: string, advice: string, options: { id: string; title: string; detail: string; recommended?: boolean }[]) =>
+            emit({ type: 'pm.options', projectId: d.id, choice: { id, question, advice, allowCustom: true, options } });
+          mk('demo-pay', 'To‘lov tizimi qaysi bo‘lsin?', 'Click eng keng tarqalgan va hujjatlari tayyor.', [
+            { id: 'click', title: 'Click', detail: 'Eng ko‘p foydalanuvchi, hujjatlari to‘liq va qo‘llab-quvvatlash tez javob beradi.', recommended: true },
             { id: 'payme', title: 'Payme', detail: 'Oson integratsiya' },
-          ] } }), 5000);
+          ]);
+          mk('demo-style', 'Dizayn uslubi qanday bo‘lsin?', 'Glassmorphism zamonaviy ko‘rinadi, lekin kam quvvatli qurilmalarda sekin ishlashi mumkin.', [
+            { id: 'glass', title: 'Glassmorphism + neon (dark/light)', detail: 'Shaffof kartalar, yorqin neon urg‘ular, qorong‘i va yorug‘ rejim. Chiroyli, biroz og‘irroq.', recommended: true },
+            { id: 'flat', title: 'Minimal tekis uslub', detail: 'Toza, tez va oddiy.' },
+            { id: 'brutal', title: 'Neo-brutalizm', detail: 'Qalin chiziqlar va keskin ranglar.' },
+          ]);
+          mk('demo-db', 'Ma‘lumotlar bazasi?', 'PostgreSQL ishonchli va keyinchalik kengaytirish oson.', [
+            { id: 'pg', title: 'PostgreSQL', detail: 'Kuchli, relyatsion.', recommended: true },
+            { id: 'sqlite', title: 'SQLite', detail: 'Fayl asosida, sozlash shart emas.' },
+          ]);
+        }, 5000);
       }, 300 + di * 200);
       setInterval(() => {
         if (paused()) return;
