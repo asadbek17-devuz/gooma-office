@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Ban, ExternalLink, GitMerge, KeyRound, Lock, Monitor, Plus, RefreshCw, ScanLine, Settings, Wrench } from 'lucide-react';
+import { ArrowLeft, Ban, ExternalLink, GitMerge, KeyRound, Lock, Monitor, ImagePlus, Plus, RefreshCw, X, ScanLine, Settings, Wrench } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
-import { CLOUD_STATUS_LABEL, parseRepo, type CloudStatus } from '@gooma/shared';
+import { CLOUD_MODEL_CHOICES, CLOUD_STATUS_LABEL, type CloudModelChoice, parseRepo, type CloudStatus } from '@gooma/shared';
 import { GithubClient, type TaskDetail, type TaskItem } from './api';
 import { decryptSecret, encryptSecret, validPin } from './crypto';
 import { createMockFetch } from './mock';
+import { ImageError, MAX_IMAGES, prepareImage } from './image';
 import { buildTimeline, pollInterval } from './timeline';
 import { matchProject, useDesktopTargets } from '../desktopStore';
-import { K_LAST, K_REPO, K_REPOS, K_VAULT, defaultKV, memoryKV, type KV } from './storage';
+import { K_MODEL, K_LAST, K_REPO, K_REPOS, K_VAULT, defaultKV, memoryKV, type KV } from './storage';
 import { loadRepoState, readyLabel, saveRepoState, type RepoEntry } from './repos';
 
 const MOCK = typeof location !== 'undefined' && /[?&]mock=cloud/.test(location.search);
@@ -207,7 +208,30 @@ function NewTask({ client, repo, onBack, onCreated }: { client: GithubClient; re
   const [pick, setPick] = useState<string>('');
   const sel = online.map((t) => ({ t, pid: matchProject(repo, t) })).find((x) => `${x.t.cid}|${x.pid}` === pick) ?? online.map((t) => ({ t, pid: matchProject(repo, t) })).find((x) => x.pid);
   const [sent, setSent] = useState('');
-  const go = async () => { setBusy(true); setErr(''); try { onCreated(await client.createTask(title, body)); } catch (e) { setErr(msg(e)); } setBusy(false); };
+  const [files, setFiles] = useState<{ id: number; file: File; url: string }[]>([]);
+  const [prog, setProg] = useState(''); const idSeq = useRef(0);
+  const [model, setModelState] = useState<CloudModelChoice>('opus');
+  useEffect(() => { void defaultKV().then((k) => k.get(K_MODEL)).then((v) => { if (CLOUD_MODEL_CHOICES.some((c) => c.id === v)) setModelState(v as CloudModelChoice); }).catch(() => {}); }, []);
+  const setModel = (m: CloudModelChoice) => { setModelState(m); void defaultKV().then((k) => k.set(K_MODEL, m)).catch(() => {}); };
+  useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const addFiles = (list: FileList | null) => {
+    const picked = [...(list ?? [])].filter((f) => f.type.startsWith('image/') || f.type === '');
+    if (!picked.length) return;
+    const room = MAX_IMAGES - files.length;
+    setErr(picked.length > room ? `Ko‘pi bilan ${MAX_IMAGES} ta rasm biriktirish mumkin.` : '');
+    setFiles((l) => [...l, ...picked.slice(0, Math.max(0, room)).map((file) => ({ id: ++idSeq.current, file, url: URL.createObjectURL(file) }))]);
+  };
+  const rm = (id: number) => setFiles((l) => { const x = l.find((f) => f.id === id); if (x) URL.revokeObjectURL(x.url); return l.filter((f) => f.id !== id); });
+  const go = async () => {
+    setBusy(true); setErr(''); setProg('');
+    try {
+      const imgs = [];
+      for (let i = 0; i < files.length; i++) { setProg(`Rasm tayyorlanmoqda ${i + 1}/${files.length}`); imgs.push(await prepareImage(files[i].file)); }
+      const n = await client.createTask(title, body, imgs, (d, t) => setProg(`Rasm yuklanmoqda ${d}/${t}`), model);
+      onCreated(n);
+    } catch (e) { setErr(e instanceof ImageError ? e.message : msg(e)); }
+    setProg(''); setBusy(false);
+  };
   const local = () => { if (!sel?.pid) return; if (sel.t.send(sel.pid, body.trim() ? `${title.trim()}\n\n${body.trim()}` : title.trim())) setSent(`${sel.t.host} kompyuteriga yuborildi. Ofis bo‘limida kuzating.`); else setErr('Kompyuterga yuborib bo‘lmadi.'); };
   return (
     <form className="cloud stack" onSubmit={(e) => { e.preventDefault(); void go(); }}>
@@ -215,10 +239,26 @@ function NewTask({ client, repo, onBack, onCreated }: { client: GithubClient; re
       <h2>Yangi vazifa</h2>
       <label>Sarlavha<input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Masalan: savat sahifasiga jami summa" /></label>
       <label>Tavsif<textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Nima qilinishi kerak? Qanday ko‘rinishda?" /></label>
+      <div role="radiogroup" aria-label="Model" className="stack" style={{ gap: 6 }}>
+        <small className="dim">Model</small>
+        <div style={{ display: 'flex', gap: 6, background: 'var(--card)', padding: 4, borderRadius: 14 }}>
+          {CLOUD_MODEL_CHOICES.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={model === c.id} disabled={busy} onClick={() => setModel(c.id)}
+              style={{ flex: 1, border: 0, minHeight: 44, borderRadius: 11, font: 'inherit', fontSize: 14, fontWeight: 700, background: model === c.id ? 'var(--o)' : 'none', color: model === c.id ? '#fff' : 'var(--dim)' }}>{c.title}</button>))}
+        </div>
+      </div>
+      <label className="btn" style={{ cursor: 'pointer' }}><ImagePlus size={20} />Rasm qo‘shish{files.length ? ` (${files.length}/${MAX_IMAGES})` : ''}
+        <input type="file" accept="image/*" multiple hidden disabled={busy || files.length >= MAX_IMAGES} onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} /></label>
+      {files.length > 0 && <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>{files.map((f) => (
+        <span key={f.id} style={{ position: 'relative', display: 'inline-flex' }}>
+          <img src={f.url} alt="Biriktirilgan rasm" style={{ height: 64, width: 64, objectFit: 'cover', borderRadius: 8 }} />
+          <button type="button" className="icon" aria-label="Rasmni olib tashlash" disabled={busy} onClick={() => rm(f.id)} style={{ position: 'absolute', top: -8, right: -8, width: 24, height: 24, minHeight: 0, padding: 0 }}><X size={14} /></button>
+        </span>))}</div>}
+      {prog && <small className="dim">{prog}</small>}
       {err && <div className="err">{err}</div>}
       {sent && <div className="err" style={{ background: '#1b2a1f', color: '#9fe0b4' }}>{sent}</div>}
       {sel?.pid && <button type="button" className="btn pri" disabled={!title.trim() || busy} onClick={local}><Monitor size={20} />Kompyuterda bajarish (tezroq)</button>}
-      <button className={sel?.pid ? 'btn' : 'btn pri'} disabled={!title.trim() || busy}>{busy ? 'Yuborilmoqda…' : 'Bulutda bajarish (GitHub Actions)'}</button>
+      <button className={sel?.pid ? 'btn' : 'btn pri'} disabled={!title.trim() || busy}>{busy ? (prog || 'Yuborilmoqda…') : 'Bulutda bajarish (GitHub Actions)'}</button>
     </form>
   );
 }

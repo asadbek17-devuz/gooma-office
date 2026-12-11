@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import './../teambuilder.css';
 import '../plan.css';
 import { ROLES, defaultTeam } from '@gooma/shared';
+import { getDefaultMode } from '../modeDefault';
 import type { ReportInterval, RoleId, SaverMode, TeamConfig } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
@@ -9,7 +10,7 @@ import { Bot } from '../Bot';
 import { ArrowRight, FolderOpen, GitBranch, Lock, Minus, Plus, Rocket } from 'lucide-react';
 
 const REPORTS: [ReportInterval, string][] = [['15m', 'Har 15 daqiqada'], ['30m', 'Har 30 daqiqada'], ['on_task_done', 'Vazifa tugaganda'], ['end_of_day', 'Kun oxirida']];
-const SAVERS: [SaverMode, string][] = [['saver', 'Tejamkor'], ['balanced', 'Muvozanat'], ['power', 'Kuchli']];
+const SAVERS: [SaverMode, string][] = [['power', 'Kuchli'], ['balanced', 'Muvozanat'], ['saver', 'Tejamkor']];
 const SAVER_NOTE: Record<SaverMode, string> = { saver: 'Oddiy ishlar Haiku’da, promptlar siqiladi, 80% da ogohlantiradi.', balanced: 'Muhim ishlar Sonnet/Opus’da, qolgani arzon modelda.', power: 'Hamma agent eng kuchli modelda — limit tez tugaydi.' };
 const PRESETS: { id: string; label: string; team: Partial<Record<RoleId, number>> | null }[] = [
   { id: 'small', label: 'Kichik (6)', team: { pm: 1, architect: 1, frontend: 1, tester: 1, secretary: 1, saver: 1 } },
@@ -41,7 +42,7 @@ export function TeamBuilder({ onCreated, onBack }: { onCreated: (name: string) =
   };
   const choose = (p: (typeof PRESETS)[number]) => { setTeam(presetTeam(p)); setPreset(p.id); };
   const [report, setReport] = useState<ReportInterval>('30m');
-  const [saver, setSaver] = useState<SaverMode>('balanced');
+  const [saver, setSaver] = useState<SaverMode>(getDefaultMode);
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);

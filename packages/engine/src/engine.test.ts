@@ -2,7 +2,7 @@ import { mkdtempSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { defaultTeam, type OfficeEvent, type ScopedEvent } from '@gooma/shared';
+import { ROLES, defaultTeam, modelForMode, parseModelMode, type OfficeEvent, type RoleId, type ScopedEvent } from '@gooma/shared';
 import { normalizeArchitecture } from './architect.js';
 import { buildArgs, parseLine } from './claude-runner.js';
 import { createEngineInternal, type EngineInternal } from './engine.js';
@@ -95,7 +95,21 @@ describe('birliklar', () => {
     const s = new Saver();
     expect(s.compress('x'.repeat(1000), 100).text.length).toBeLessThan(250);
     expect(s.pickModel('frontend', { title: 'README yangilash', prompt: 'q' }, 'balanced').model).toBe('haiku');
-    expect(s.pickModel('frontend', { title: 'README yangilash', prompt: 'q' }, 'power').model).toBe('sonnet');
+    expect(s.pickModel('frontend', { title: 'README yangilash', prompt: 'q' }, 'power').model).toBe('opus');
+    expect(s.pickModel('tester', { title: 'x', prompt: 'q' }, 'balanced').model).toBe('sonnet');
+    expect(s.pickModel('pm', { title: 'x', prompt: 'q' }, 'saver').model).toBe('sonnet');
+    expect(s.pickModel('architect', { title: 'x', prompt: 'q' }, 'saver').model).toBe('sonnet');
+    expect(s.pickModel('backend', { title: 'x', prompt: 'q' }, 'saver').model).toBe('haiku');
+    expect(s.roleModel('security', 'power')).toBe('opus');
+    expect(s.roleModel('architect', 'balanced')).toBe('opus');
+  });
+  it('model rejimi: modelForMode jadvali', () => {
+    expect(parseModelMode('power')).toBe('power'); expect(parseModelMode('x')).toBe('balanced'); expect(parseModelMode(null)).toBe('balanced');
+    for (const r of Object.keys(ROLES) as RoleId[]) {
+      expect(modelForMode('power', r, ROLES[r].model)).toBe('opus');
+      expect(modelForMode('balanced', r, ROLES[r].model)).toBe(ROLES[r].model);
+      expect(modelForMode('saver', r, ROLES[r].model)).toBe(r === 'pm' || r === 'architect' ? 'sonnet' : 'haiku');
+    }
     const g = new LoopGuard(10, 3);
     expect(g.tool('Read', { a: 1 })).toBeUndefined(); g.tool('Read', { a: 1 });
     expect(g.tool('Read', { a: 1 })).toMatch(/takrorlandi/);

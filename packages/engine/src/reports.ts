@@ -43,7 +43,7 @@ export class Reports {
       try {
         let text = '';
         const prompt = `Vazifalar holati:\n${lines.join('\n')}\n\nQisqa hisobot bering. Faqat JSON: {"summary":["nuqta"],"needsFromUser":["foydalanuvchidan nima kerak"]}`;
-        for await (const ev of ctx.runner.run({ prompt, cwd: ctx.project.path, model: 'opus', systemPrompt: rolePrompt('pm'), permission: 'observe', role: 'pm', purpose: 'report' })) {
+        for await (const ev of ctx.runner.run({ prompt, cwd: ctx.project.path, model: ctx.saver.roleModel('pm', ctx.project.saverMode), systemPrompt: rolePrompt('pm'), permission: 'observe', role: 'pm', purpose: 'report' })) {
           if (ev.kind === 'result' && !ev.isError) { text = ev.text; await ctx.saver.record(ctx, ev.usage); }
         }
         const j = extractJson(text);

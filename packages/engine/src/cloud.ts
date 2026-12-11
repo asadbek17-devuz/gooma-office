@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { mkdir } from './rootguard.js';
 import { join } from 'node:path';
 import {
-  CLOUD_BRANCH_PREFIX, CLOUD_DEFAULT_MODEL, CLOUD_LABEL, CLOUD_SECRET, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo,
+  CLOUD_BRANCH_PREFIX, CLOUD_DEFAULT_MODEL, CLOUD_MODEL_LABELS, CLOUD_LABEL, CLOUD_SECRET, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo,
   type CloudInfo, type CloudTask, type GhIssue, type GhPull, type GhRun,
 } from '@gooma/shared';
 
@@ -18,6 +18,9 @@ export const DEPLOY_DENY = [
   'Bash(kubectl:*)', 'Bash(helm:*)', 'Bash(terraform apply:*)', 'Bash(docker push:*)', 'Bash(npm publish:*)', 'Bash(pnpm publish:*)',
   'Bash(yarn publish:*)', 'Bash(gh release:*)', 'Bash(gh workflow run:*)', 'Bash(git push --force:*)', 'Bash(git push -f:*)',
 ];
+
+/** Telefondan biriktirilgan rasmlar haqida agent qoidasi (.gooma/attachments). */
+export const CLOUD_IMAGE_RULE = 'Vazifada \'Rasm fayli:\' bilan ko‘rsatilgan rasmlar bo‘lsa, ularni Read bilan oching va ko‘rib chiqing; vazifani rasmga qarab bajaring. .gooma/attachments ni o‘zgartirmang va PR ga qo‘shmang.';
 
 const SAFE_MODEL = /^[A-Za-z0-9._:-]{1,80}$/;
 
@@ -33,7 +36,8 @@ export function buildWorkflow(opts: WorkflowOpts = {}): string {
     + 'Vazifani kichik, tekshirilgan o\'zgarishlar bilan bajaring, testlarni ishga tushiring. '
     + 'Deploy, nashr (publish), force-push va infratuzilmani o\'zgartiruvchi buyruqlarni HECH QACHON bajarmang. '
     + 'Qisqa va aniq bo\'ling: faqat vazifaga tegishli, markazlashgan o\'zgarishlar qiling, aloqasiz fayllarni o\'qib/kezib chiqmang. '
-    + 'Javob va izohlarni o\'zbek tilida yozing.';
+    + 'Javob va izohlarni o\'zbek tilida yozing. '
+    + CLOUD_IMAGE_RULE;
   return `# gooma bulut vazifalari — gooma tomonidan yaratilgan (gooma uni qayta yozishi mumkin).
 # Faqat repo egasi ishga tushira oladi: issue'ga "${CLOUD_LABEL}" yorlig'i qo'yganda yoki izohda @claude yozganda.
 name: Gooma Bulut
@@ -87,6 +91,20 @@ jobs:
         with:
           cache: npm
 
+      # Model: issue yorlig'idan (model:opus|sonnet|haiku) qat'iy jadval bo'yicha; yorliq matni hech qachon buyruq satriga qo'yilmaydi.
+      - name: Model tanlash
+        id: model
+        env:
+          LABELS: \${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          M='${model}'
+          while IFS= read -r L; do
+            case "$L" in
+${Object.entries(CLOUD_MODEL_LABELS).map(([k, v]) => `              '${k}') M='${v}'; break ;;`).join('\n')}
+            esac
+          done < <(printf '%s' "$LABELS" | jq -r '.[]?' 2>/dev/null)
+          echo "model=$M" >> "$GITHUB_OUTPUT"
+
       - uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: \${{ secrets.${CLOUD_SECRET} }}
@@ -97,7 +115,7 @@ jobs:
           additional_permissions: |
             actions: read
           claude_args: |
-            --model ${model}
+            --model \${{ steps.model.outputs.model }}
             --max-turns 30
             --append-system-prompt "${rules}"
             --allowedTools "${CLOUD_ALLOWED_TOOLS.join(',')}"

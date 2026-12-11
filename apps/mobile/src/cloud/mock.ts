@@ -30,6 +30,7 @@ export function createMockFetch(): typeof fetch {
     if (m === 'GET' && (x = /^\/issues\/(\d+)$/.exec(u))) return res(issues.find((i) => i.number === Number(x![1])));
     if (m === 'GET' && /^\/pulls\/\d+\/files/.test(u)) return res(files);
     if (m === 'GET' && /^\/pulls\/\d+$/.test(u)) return res(pulls[0]);
+    if (m === 'POST' && u === '/labels') return res({}, 201);
     if (m === 'POST' && u === '/issues') { const n = 15 + issues.length; issues.unshift({ number: n, title: body.title, body: body.body, state: 'open', created_at: new Date().toISOString(), updated_at: new Date().toISOString(), html_url: '#', labels: [{ name: 'gooma' }] }); return res({ number: n }, 201); }
     if (m === 'PUT' && /\/merge$/.test(u)) { pulls[0].merged_at = new Date().toISOString(); return res({ merged: true }); }
     if (m === 'PATCH' && (x = /^\/issues\/(\d+)$/.exec(u))) { const i = issues.find((i) => i.number === Number(x![1])); if (i) i.state = 'closed'; return res({}); }

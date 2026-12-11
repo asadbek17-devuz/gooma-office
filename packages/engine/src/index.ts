@@ -14,3 +14,4 @@ export { connectClaude, stripAnsi, parseToken, parseUrl, allowedAuthUrl, type Co
 export { readReja, writeReja, importReja, mergeTable, distribute, slugKey } from './reja.js';
 export { GhTeam, setGhRunner } from './gh-team.js';
 export { checkDeployCommand, proposeDeploy, setDeployExec } from './deploy.js';
+export { saveAttachment, MAX_ATTACHMENT_BYTES, ATTACH_DIR, type SaveResult } from './attachments.js';

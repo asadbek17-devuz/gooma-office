@@ -81,6 +81,7 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     createTask: (p, t, b) => ipcRenderer.invoke('gooma:cloud.createTask', p, t, b),
   },
   arch: { save: (r) => ipcRenderer.invoke('gooma:arch.save', r), read: (pid) => ipcRenderer.invoke('gooma:arch.read', pid) },
+  attach: { save: (pid, name, mime, data) => ipcRenderer.invoke('gooma:attach.save', pid, name, mime, data) },
   os: {
     homeDir: () => ipcRenderer.invoke('gooma:os.homeDir'),
     pickFolder: () => ipcRenderer.invoke('gooma:dialog.pickFolder'),

@@ -1,5 +1,17 @@
+import { MAX_IMAGES, type PreparedImage } from './image';
 import { WORKFLOW_PATH, type RepoEntry } from './repos';
-import { CLOUD_LABEL, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo, type CloudStatus, type GhIssue, type GhPull, type GhRun } from '@gooma/shared';
+import { CLOUD_LABEL, CLOUD_MODEL_CHOICES, type CloudModelChoice, CLOUD_WORKFLOW_FILE, deriveStatus, parseRepo, type CloudStatus, type GhIssue, type GhPull, type GhRun } from '@gooma/shared';
+
+export const ATTACH_DIR = '.gooma/attachments';
+export function attachmentName(ext: string, now = new Date(), rand = Math.random().toString(36).slice(2, 8)): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${now.getUTCFullYear()}${p(now.getUTCMonth() + 1)}${p(now.getUTCDate())}-${p(now.getUTCHours())}${p(now.getUTCMinutes())}${p(now.getUTCSeconds())}-${rand}.${ext}`;
+}
+/** Issue matni: har rasm uchun ko'rinadigan rasm + agent Read qila oladigan fayl yo'li. */
+export function issueBody(body: string, files: { path: string; url: string }[]): string {
+  if (!files.length) return body;
+  return `${body.trim()}\n\n${files.map((f) => `![rasm](${f.url}?raw=true)\nRasm fayli: ${f.path}`).join('\n\n')}\n`.trimStart();
+}
 
 export class CloudError extends Error { constructor(msg: string, readonly status = 0) { super(msg); } }
 
@@ -86,10 +98,30 @@ export class GithubClient {
     };
   }
 
-  async createTask(title: string, body: string): Promise<number> {
+  async createTask(title: string, body: string, images: PreparedImage[] = [], onProgress?: (done: number, total: number) => void, model: CloudModelChoice = 'opus'): Promise<number> {
     if (!title.trim()) throw new CloudError('Sarlavha bo‘sh');
-    const r = await this.req<{ number: number }>('/issues', { method: 'POST', body: { title: title.trim().slice(0, 200), body, labels: [CLOUD_LABEL] } });
+    if (images.length > MAX_IMAGES) throw new CloudError(`Ko‘pi bilan ${MAX_IMAGES} ta rasm biriktirish mumkin.`);
+    const uploaded: { path: string; url: string }[] = [];
+    for (let i = 0; i < images.length; i++) {
+      onProgress?.(i + 1, images.length);
+      try { uploaded.push(await this.putAttachment(images[i])); }
+      catch (e) { throw new CloudError(`Rasm yuklanmadi (${i + 1}/${images.length}): ${e instanceof Error ? e.message : String(e)}`, e instanceof CloudError ? e.status : 0); }
+    }
+    const mc = CLOUD_MODEL_CHOICES.find((c) => c.id === model) ?? CLOUD_MODEL_CHOICES[0];
+    await this.ensureLabel(mc.label, mc.color, `gooma: ${mc.title}`);
+    const r = await this.req<{ number: number }>('/issues', { method: 'POST', body: { title: title.trim().slice(0, 200), body: issueBody(body, uploaded), labels: [CLOUD_LABEL, mc.label] } });
     return r.number;
+  }
+  /** Yorliq yo'q bo'lsa yaratadi; 422 (allaqachon bor) e'tiborsiz. */
+  async ensureLabel(name: string, color: string, description: string): Promise<void> {
+    try { await this.req('/labels', { method: 'POST', body: { name, color, description } }); }
+    catch { /* 422 = allaqachon bor; boshqa xatolar ham to'sqinlik emas: issue yaratilishi haqiqiy xatoni ko'rsatadi */ }
+  }
+  /** Rasmni asosiy branch'dagi .gooma/attachments/ ga yuklaydi (Contents API). */
+  async putAttachment(img: PreparedImage, now = new Date()): Promise<{ path: string; url: string }> {
+    const path = `${ATTACH_DIR}/${attachmentName(img.ext, now)}`;
+    const r = await this.req<{ content?: { html_url?: string } }>(`/contents/${path}`, { method: 'PUT', body: { message: 'gooma: rasm biriktirildi', content: img.base64 } });
+    return { path, url: r?.content?.html_url ?? `https://github.com/${this.owner}/${this.repo}/blob/HEAD/${path}` };
   }
   /** Squash merge; keyin branchni o'chirishga urinadi (xato bo'lsa e'tiborsiz). */
   async merge(pr: number): Promise<void> {

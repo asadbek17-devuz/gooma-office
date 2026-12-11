@@ -42,10 +42,19 @@ describe('GithubClient', () => {
     expect((await new GithubClient('a/b', 't', f).listTasks())[0].status).toBe('running');
   });
   it('yangi vazifa: gooma yorlig‘i bilan issue', async () => {
-    const { f, calls } = mockFetch({ 'POST /issues': () => ({ status: 201, json: { number: 42 } }) });
+    const { f, calls } = mockFetch({ 'POST /labels': () => ({ status: 201, json: {} }), 'POST /issues': () => ({ status: 201, json: { number: 42 } }) });
     expect(await new GithubClient('a/b', 't', f).createTask('  Sarlavha ', 'tavsif')).toBe(42);
-    expect(calls[0].body).toEqual({ title: 'Sarlavha', body: 'tavsif', labels: ['gooma'] });
-    expect(calls[0].url).toBe('https://api.github.com/repos/a/b/issues');
+    const is = calls.find((c) => c.url.endsWith('/issues'))!;
+    expect(is.body).toEqual({ title: 'Sarlavha', body: 'tavsif', labels: ['gooma', 'model:opus'] });
+    expect(is.url).toBe('https://api.github.com/repos/a/b/issues');
+    expect(calls[0].url).toMatch(/\/labels$/); expect(calls[0].body).toMatchObject({ name: 'model:opus' });
+  });
+  it('model tanlovi yorliq sifatida; yorliq mavjud (422) bo‘lsa e‘tiborsiz', async () => {
+    const { f, calls } = mockFetch({ 'POST /labels': () => ({ status: 422, json: { message: 'Validation Failed' } }), 'POST /issues': () => ({ status: 201, json: { number: 5 } }) });
+    const c = new GithubClient('a/b', 't', f);
+    expect(await c.createTask('T', '', [], undefined, 'sonnet')).toBe(5);
+    expect(await c.createTask('T', '', [], undefined, 'haiku')).toBe(5);
+    expect(calls.filter((x) => x.url.endsWith('/issues')).map((x) => x.body.labels)).toEqual([['gooma', 'model:sonnet'], ['gooma', 'model:haiku']]);
   });
   it('merge squash va branch o‘chirish; tuzat @claude; bekor qilish', async () => {
     const { f, calls } = mockFetch({
@@ -88,4 +97,50 @@ describe('GithubClient', () => {
   });
   it('noto‘g‘ri repo nomi', () => { expect(() => new GithubClient('xato', 't')).toThrow(/Repo nomi/); });
   it('plainText', () => { expect(plainText('<!-- a -->**x** [l](http://u)')).toBe('x l (http://u)'); });
+});
+
+import { attachmentName, issueBody } from './api';
+import { fitSize, prepareImage, ImageError, type ImageIO } from './image';
+
+const io = (w: number, h: number, jpegLen = 1000): ImageIO & { enc: number[][] } => {
+  const enc: number[][] = [];
+  return { enc, size: async () => ({ w, h }), bytes: async (f) => new Uint8Array(await (f as Blob).arrayBuffer()), encodeJpeg: async (_f, ww, hh) => { enc.push([ww, hh]); return new Uint8Array(jpegLen); } };
+};
+describe('rasm biriktirish', () => {
+  it('fitSize eng uzun tomonni 1600 ga keltiradi', () => {
+    expect(fitSize(4000, 3000)).toEqual({ w: 1600, h: 1200 });
+    expect(fitSize(800, 600)).toEqual({ w: 800, h: 600 });
+  });
+  it('katta rasm JPEG ga kichraytiriladi, kichik PNG qoladi, juda katta rad etiladi', async () => {
+    const big = io(4000, 2000); const r = await prepareImage(new Blob([new Uint8Array(10)], { type: 'image/jpeg' }), big);
+    expect(r.ext).toBe('jpg'); expect(big.enc[0]).toEqual([1600, 800]);
+    const small = io(500, 400); const p = await prepareImage(new Blob([new Uint8Array(100)], { type: 'image/png' }), small);
+    expect(p.ext).toBe('png'); expect(small.enc.length).toBe(0); expect(p.bytes).toBe(100);
+    await expect(prepareImage(new Blob([new Uint8Array(10)], { type: 'image/jpeg' }), io(100, 100, 5 * 1024 * 1024))).rejects.toThrow(ImageError);
+  });
+  it('yuklash: contents PUT, keyin issue matnida rasm va Rasm fayli qatori', async () => {
+    const { f, calls } = mockFetch({
+      'POST /labels': () => ({ status: 201, json: {} }),
+      'PUT /contents/.gooma/attachments/': (c) => ({ status: 201, json: { content: { html_url: `https://github.com/ali/app/blob/main/${c.url.split('/contents/')[1]}` } } }),
+      'POST /issues': () => ({ status: 201, json: { number: 7 } }),
+    });
+    const prog: string[] = [];
+    const n = await new GithubClient('ali/app', 'tok', f).createTask('T', 'tavsif', [{ ext: 'jpg', base64: 'QUJD', bytes: 3 }, { ext: 'png', base64: 'REVG', bytes: 3 }], (d, t) => prog.push(`${d}/${t}`));
+    expect(n).toBe(7); expect(prog).toEqual(['1/2', '2/2']);
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts.length).toBe(2); expect(puts[0].body).toMatchObject({ message: 'gooma: rasm biriktirildi', content: 'QUJD' }); expect(puts[0].body.branch).toBeUndefined();
+    expect(puts[0].url).toMatch(/\/contents\/\.gooma\/attachments\/\d{8}-\d{6}-[a-z0-9]+\.jpg$/);
+    const body: string = calls.find((c) => c.method === 'POST' && c.url.endsWith('/issues'))!.body.body;
+    expect(body).toContain('tavsif'); expect((body.match(/!\[rasm\]\(https:\/\/github\.com\/ali\/app\/blob\/main\/\.gooma\/attachments\/.+\?raw=true\)/g) ?? []).length).toBe(2);
+    expect((body.match(/^Rasm fayli: \.gooma\/attachments\/\S+$/gm) ?? []).length).toBe(2);
+    expect(calls.some((c) => JSON.stringify(c).includes('tok') && c.headers.Authorization !== 'Bearer tok')).toBe(false);
+  });
+  it('yuklash xatosi o‘zbekcha va issue yaratilmaydi; 4 tadan ko‘pi rad', async () => {
+    const { f, calls } = mockFetch({ 'PUT /contents/': () => ({ status: 403, json: { message: 'Resource not accessible' } }) });
+    await expect(new GithubClient('a/b', 't', f).createTask('T', '', [{ ext: 'jpg', base64: 'QQ==', bytes: 1 }])).rejects.toThrow(/Rasm yuklanmadi \(1\/1\)/);
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    await expect(new GithubClient('a/b', 't', f).createTask('T', '', Array(5).fill({ ext: 'jpg', base64: 'QQ==', bytes: 1 }))).rejects.toThrow(/4 ta/);
+    expect(attachmentName('png', new Date(Date.UTC(2026, 0, 2, 3, 4, 5)), 'abc')).toBe('20260102-030405-abc.png');
+    expect(issueBody('x', [])).toBe('x');
+  });
 });

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { qrDataUrl, startRemoteServer, pickProjectDir, publishUrl, Tunnel, findCloudflared, assetName, checkBinary, type RemoteServer, type CreateRequest, type TeamPreset } from '@gooma/remote';
 import { ROLES, type TeamConfig, type RoleId } from '@gooma/shared';
 import type { ArchSaveRequest, ApprovalRequest, AuthResult, EngineCommand, ScopedEvent, UserPublic } from '@gooma/shared';
-import { createEngine, createKeyStore, connectClaude, type ConnectHandle } from '@gooma/engine';
+import { createEngine, createKeyStore, saveAttachment, connectClaude, type ConnectHandle } from '@gooma/engine';
 import { createAuth, type Auth, type Cipher } from '@gooma/auth';
 import { probePostgres, errMessage, isPgliteUrl, createPool, migrate } from '@gooma/db';
 import { registerNvim, closeAllNvim } from './nvim';
@@ -436,6 +436,11 @@ function registerIpc() {
   h('gooma:cloud.tasks', async (pid: string) => (await getEngine()).cloud.tasks(String(pid)));
   h('gooma:cloud.merge', async (pid: string, pr: number) => (await getEngine()).cloud.merge(String(pid), Number(pr)));
   h('gooma:cloud.comment', async (pid: string, n: number, text: string) => (await getEngine()).cloud.comment(String(pid), Number(n), String(text)));
+  h('gooma:attach.save', async (pid: string, name: string, mime: string, data: string) => {
+    const p = (await (await getEngine()).listProjects()).find((x) => x.id === String(pid));
+    if (!p) return { ok: false, error: 'Loyiha topilmadi.' };
+    try { return await saveAttachment(p.path, { name, mime, dataBase64: data }); } catch { return { ok: false, error: 'Rasmni saqlab bo‘lmadi.' }; }
+  });
   h('gooma:cloud.createTask', async (pid: string, t: string, b: string) => (await getEngine()).cloud.createTask(String(pid), String(t), String(b)));
   h('gooma:cloud.qr', async (t: string) => qrDataUrl(String(t).slice(0, 200)));
   // ───── /GitHub ─────

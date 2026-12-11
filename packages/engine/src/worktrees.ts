@@ -70,21 +70,39 @@ export async function commitWorktree(dir: string, message: string): Promise<bool
 const mergeLocks = new Map<string, Promise<unknown>>();
 /** Agent branchini asosiy papkaga (joriy branch) merge qiladi; ketma-ket, loyiha bo'yicha qulf bilan.
  *  Ziddiyat bo'lsa merge bekor qilinadi va false qaytadi. Asosiy papkadagi commit qilinmagan
- *  o'zgarishlar (masalan LOYIHA.md) avval commit qilinadi. */
+ *  gooma hujjatlari (docs/LOYIHA.md va h.k.) avval commit qilinadi; foydalanuvchining boshqa o'zgarishlari — yo'q. */
 export function withProjectLock<T>(projectPath: string, fn: () => Promise<T>): Promise<T> {
   const prev = mergeLocks.get(projectPath) ?? Promise.resolve();
   const run = prev.catch(() => {}).then(fn);
   mergeLocks.set(projectPath, run);
   return run;
 }
-export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string }> {
+/** gooma o'zi yozadigan hujjatlar (asosiy papkada). Boshqa fayllarga HECH QACHON tegilmaydi. */
+export const GOOMA_DOC_PATHS = ['docs/LOYIHA.md', 'docs/ARXITEKTURA.md', 'docs/reports', 'docs/gooma'];
+export const DIRTY_MSG = 'Loyihada saqlanmagan o‘zgarishlaringiz bor — avval ularni commit qiling';
+const DIRTY_RE = /would be overwritten by merge|Please commit your changes or stash|untracked working tree files would be overwritten/i;
+
+/** Faqat gooma hujjatlarini commit qiladi (foydalanuvchining boshqa fayllari/staged o'zgarishlariga tegmaydi). */
+async function commitGoomaDocs(projectPath: string): Promise<void> {
+  const paths = GOOMA_DOC_PATHS.filter((x) => existsSync(join(projectPath, x)));
+  if (!paths.length) return;
+  const { stdout } = await git(projectPath, 'status', '--porcelain', '--', ...paths);
+  if (!stdout.trim()) return;
+  await git(projectPath, 'add', '--', ...paths);
+  await git(projectPath, 'commit', '-q', '-m', 'gooma: hujjatlar yangilandi', '--', ...paths);
+}
+
+export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string; dirty?: boolean }> {
   return withProjectLock(projectPath, async () => {
     assertRoot(projectPath); if (!existsSync(projectPath)) throw new RootMissingError(projectPath);
-    await git(projectPath, 'add', '-A');
-    const { stdout } = await git(projectPath, 'status', '--porcelain');
-    if (stdout.trim()) await git(projectPath, 'commit', '-q', '-m', 'gooma: hujjatlar yangilandi');
+    await commitGoomaDocs(projectPath).catch(() => {});
     try { await git(projectPath, 'merge', '--no-edit', '-q', branch); return { ok: true }; }
-    catch (e: any) { await git(projectPath, 'merge', '--abort').catch(() => {}); return { ok: false, error: String(e?.stderr || e?.message || e).slice(0, 300) }; }
+    catch (e: any) {
+      const err = String(e?.stderr || e?.stdout || e?.message || e);
+      await git(projectPath, 'merge', '--abort').catch(() => {});
+      if (DIRTY_RE.test(err)) return { ok: false, dirty: true, error: DIRTY_MSG };
+      return { ok: false, error: err.slice(0, 300) };
+    }
   });
 }
 

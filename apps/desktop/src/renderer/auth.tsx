@@ -1,10 +1,11 @@
 import { createContext, useContext, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { passwordProblems, PASSWORD_MIN_LENGTH } from '@gooma/shared';
+import { MODEL_MODE_TITLES, passwordProblems, PASSWORD_MIN_LENGTH } from '@gooma/shared';
 import type { UserPublic } from '@gooma/shared';
 import { ShieldCheck, Check, X, Eye, EyeOff, LogOut, Lock, KeyRound, UserRound } from 'lucide-react';
 import { users } from './bridge';
 import { Logo } from './Logo';
+import { getDefaultMode, setDefaultMode } from './modeDefault';
 
 export const UserCtx = createContext<{ user: UserPublic; lock: () => void; logout: () => void; openAdmin?: () => void } | null>(null);
 
@@ -155,6 +156,7 @@ export function UserMenu({ children }: { children?: (close: () => void) => React
   const ctx = useContext(UserCtx);
   const [open, setOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [defMode, setDefModeState] = useState(getDefaultMode);
   if (!ctx) return null;
   const { user, lock, logout, openAdmin } = ctx;
   return (
@@ -163,6 +165,11 @@ export function UserMenu({ children }: { children?: (close: () => void) => React
       {open && <div className="cfgpop umenu">
         <div className="uname"><b>{user.displayName}</b><span className="tiny muted">@{user.username}</span></div>
         {children?.(() => setOpen(false))}
+        <label className="tiny muted" style={{ display: 'grid', gap: 4, margin: '6px 0' }}>Standart model rejimi
+          <select value={defMode} onChange={(e) => { const m = e.target.value as 'power' | 'balanced' | 'saver'; setDefaultMode(m); setDefModeState(m); }} style={{ minHeight: 36 }}>
+            {(['power', 'balanced', 'saver'] as const).map((m) => <option key={m} value={m}>{MODEL_MODE_TITLES[m].long}</option>)}
+          </select>
+        </label>
         {user.isAdmin && openAdmin && <button className="btn wide" onClick={() => { setOpen(false); openAdmin(); }}><ShieldCheck size={16} />Boshqaruv paneli</button>}
         <button className="btn wide" onClick={() => { setPwOpen(true); setOpen(false); }}><KeyRound size={16} />Parolni o‘zgartirish</button>
         <button className="btn wide" onClick={() => { setOpen(false); lock(); }}><Lock size={16} />Qulflash</button>

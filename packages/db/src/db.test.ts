@@ -14,6 +14,8 @@ describe('db', () => {
     const p = await db.createProject({ name: 't', path: '/tmp/t', team: { frontend: 2 } });
     expect((await db.getProject(p.id))?.team.frontend).toBe(2);
     expect((await db.updateProject(p.id, { saverMode: 'saver' }))?.saverMode).toBe('saver');
+    expect((await db.updateProject(p.id, { saverMode: 'power' }))?.saverMode).toBe('power'); expect((await db.getProject(p.id))?.saverMode).toBe('power');
+    expect((await db.createProject({ name: 'd', path: '/tmp/d', team: {} })).saverMode).toBe('balanced');
     await db.upsertAgent({ projectId: p.id, id: 'frontend-1', role: 'frontend', name: 'FE-1', sessionId: 's1' });
     const a = await db.upsertAgent({ projectId: p.id, id: 'frontend-1', role: 'frontend', name: 'FE-1', memoryOffset: 50 });
     expect(a.sessionId).toBe('s1'); expect(a.memoryOffset).toBe(50);

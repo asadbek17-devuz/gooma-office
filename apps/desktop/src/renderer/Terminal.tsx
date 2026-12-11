@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ROLES, type ApprovalRequest, type ClaudeLimits, type PmChoice, type PmReport, type Project, type Task } from '@gooma/shared';
-import { Check, CheckSquare, ChevronDown, ChevronRight, Loader2, ShieldQuestion, Square, X, XSquare, ArrowDown } from 'lucide-react';
+import { Check, CheckSquare, ChevronDown, ChevronRight, Loader2, Paperclip, ShieldQuestion, Square, X, XSquare, ArrowDown } from 'lucide-react';
 import { bridge } from './bridge';
 import type { OfficeState, TItem } from './state';
 import { WhoDoes } from './WhoDoes';
@@ -9,6 +9,17 @@ import { hhmm, left, tone } from './LimitPill';
 import { syncFoot } from './SyncPill';
 import { fmtMin } from './format';
 import { PlanCard } from './PlanCard';
+
+// ── Rasm biriktirish ──
+const MAX_IMG = 10 * 1024 * 1024, MAX_IMGS = 5;
+const IMG_OK = /^image\/(png|jpeg|gif|webp)$/;
+const ATT_LINE = /^Rasm fayli: (\.gooma\/attachments\/\S+)$/gm;
+/** Yuborilgan rasmlarning kichik ko'rinishi (faqat shu sessiya xotirasida). */
+const thumbs = new Map<string, string>();
+type Att = { id: number; name: string; mime: string; url: string };
+const readDataUrl = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+/** Xabar matnidan "Rasm fayli:" qatorlarini ajratadi. */
+const splitAtt = (text: string) => { const rel: string[] = []; const body = text.replace(ATT_LINE, (_m, r: string) => { rel.push(r); return ''; }).replace(/\n{2,}$/g, '').trim(); return { body, rel }; };
 
 // ── Slash buyruqlar ──
 const COMMANDS = [
@@ -137,6 +148,10 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
   const [sel, setSel] = useState(0);
   const [dismissed, setDismissed] = useState(false);
   const [stuck, setStuck] = useState(true);
+  const [atts, setAtts] = useState<Att[]>([]);
+  const [sending, setSending] = useState(false);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const attSeq = useRef(0);
   const ta = useRef<HTMLTextAreaElement>(null);
   const sc = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -239,8 +254,46 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     hist.current.list = l.slice(-50); hist.current.i = -1;
     try { localStorage.setItem(hkey, JSON.stringify(hist.current.list)); } catch { /* ignore */ }
   };
-  const submit = () => {
-    const t = text.trim(); if (!t) return;
+  const addFiles = async (files: File[]) => {
+    const imgs = files.filter((f) => IMG_OK.test(f.type));
+    if (!imgs.length) { if (files.length) toast('Faqat rasm (PNG, JPEG, GIF, WebP) biriktirish mumkin'); return; }
+    const room = MAX_IMGS - atts.length;
+    if (room <= 0) { toast(`Ko‘pi bilan ${MAX_IMGS} ta rasm`); return; }
+    const add: Att[] = [];
+    for (const f of imgs.slice(0, room)) {
+      if (f.size > MAX_IMG) { toast(`“${f.name || 'rasm'}” juda katta (eng ko‘pi 10 MB)`); continue; }
+      try { add.push({ id: ++attSeq.current, name: f.name || 'rasm.' + f.type.slice(6), mime: f.type, url: await readDataUrl(f) }); } catch { toast('Rasmni o‘qib bo‘lmadi'); }
+    }
+    if (imgs.length > room) toast(`Ko‘pi bilan ${MAX_IMGS} ta rasm`);
+    if (add.length) setAtts((a) => [...a, ...add].slice(0, MAX_IMGS));
+  };
+  const onPaste = (e: React.ClipboardEvent) => {
+    const files = [...e.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => !!f);
+    if (files.length) { e.preventDefault(); void addFiles(files); }
+  };
+  const onDrop = (e: React.DragEvent) => { if (e.dataTransfer.files.length) { e.preventDefault(); void addFiles([...e.dataTransfer.files]); } };
+  const submit = async () => {
+    if (sending) return;
+    if (atts.length && !custom && !text.trim().startsWith('/')) {
+      if (!bridge.attach) { toast('Rasm biriktirish bu rejimda ishlamaydi'); return; }
+      setSending(true);
+      const lines: string[] = [];
+      try {
+        for (const a of atts) {
+          const r = await bridge.attach.save(project.id, a.name, a.mime, a.url.slice(a.url.indexOf(',') + 1));
+          if (!r.ok || !r.rel) { toast(r.error ?? 'Rasmni saqlab bo‘lmadi'); setSending(false); return; }
+          thumbs.set(r.rel, a.url); lines.push(`Rasm fayli: ${r.rel}`);
+        }
+      } catch { toast('Rasmni saqlab bo‘lmadi'); setSending(false); return; }
+      const base = text.trim() || 'Ilova qilingan rasmga qarab vazifani bajaring.';
+      setAtts([]); setSending(false);
+      route(`${base}\n\n${lines.join('\n')}`);
+      return;
+    }
+    route(text.trim());
+  };
+  const route = (t: string) => {
+    if (!t) return;
     pushHist(t); setText(''); setDismissed(false); setSel(0);
     if (custom && active && active.id === custom) { pickCustom(active, t); return; }
     if (t.startsWith('/')) { run(t.slice(1).split(/\s+/)[0].toLowerCase()); return; }
@@ -304,7 +357,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
       }
     }
     if (empty && approval && /^[yn]$/i.test(e.key)) { e.preventDefault(); onAnswerApproval(e.key.toLowerCase() === 'y'); return; }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); return; }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); return; }
     const el = e.currentTarget;
     const h = hist.current;
     if (e.key === 'ArrowUp' && !e.shiftKey && el.selectionStart === 0 && el.selectionEnd === 0 && h.list.length) {
@@ -344,7 +397,11 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
     }
     const it = row.it;
     switch (it.k) {
-      case 'user': return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.to && <b className="mono">@{it.to} </b>}{it.text}</span></div>;
+      case 'user': {
+        const { body, rel } = splitAtt(it.text);
+        return <div className="umsg"><span className="chev mono">&gt;</span><span>{it.to && <b className="mono">@{it.to} </b>}{body}
+          {rel.length > 0 && <span className="uatt">{rel.map((r) => thumbs.get(r) ? <img key={r} src={thumbs.get(r)} alt="Biriktirilgan rasm" /> : <span key={r} className="dim mono">{r.split('/').pop()}</span>)}</span>}</span></div>;
+      }
       case 'say': {
         const same = prev && 'it' in prev && prev.it.k === 'say' && prev.it.who === it.who;
         return <div className="say">{!same && <span className="atag" style={{ color: it.color ?? 'var(--orange-2)', borderColor: it.color ?? 'var(--orange-2)' }}>{it.task ? `${it.who} · ${it.task}` : it.who}</span>}<p>{it.text}</p></div>;
@@ -444,13 +501,18 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
             ))}
           </ul>
         )}
-        <div className={'ibox' + (custom ? ' cust' : '')}>
+        {atts.length > 0 && <div className="athumbs" aria-label="Biriktirilgan rasmlar">{atts.map((a) => (
+          <span key={a.id} className="athumb"><img src={a.url} alt={a.name} /><button type="button" aria-label="Rasmni olib tashlash" onClick={() => setAtts((l) => l.filter((x) => x.id !== a.id))}><X size={12} /></button></span>
+        ))}</div>}
+        <div className={'ibox' + (custom ? ' cust' : '')} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={onDrop}>
           <button type="button" className="rpill mono" aria-haspopup="listbox" aria-expanded={pickOpen} title="Kimga yozish"
             style={rAgent ? { color: ROLES[rAgent.role].color, borderColor: ROLES[rAgent.role].color } : undefined}
             onMouseDown={(e) => e.preventDefault()} onClick={() => { setPickOpen((v) => !v); setAsel(0); ta.current?.focus(); }}>
             {rAgent ? rAgent.name : 'PM'}<ChevronDown size={12} />
           </button>
-          <textarea ref={ta} rows={1} value={text} spellCheck={false} aria-label="PM ga xabar" placeholder={placeholder}
+          <button type="button" className="rpill mono" aria-label="Rasm biriktirish" title="Rasm biriktirish (yoki Ctrl+V / tortib tashlash)" disabled={sending} onMouseDown={(e) => e.preventDefault()} onClick={() => fileIn.current?.click()}><Paperclip size={13} /></button>
+          <input ref={fileIn} type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => { void addFiles([...(e.target.files ?? [])]); e.target.value = ''; ta.current?.focus(); }} />
+          <textarea ref={ta} rows={1} onPaste={onPaste} value={text} spellCheck={false} aria-label="PM ga xabar" placeholder={placeholder}
             onChange={(e) => { setText(e.target.value); setDismissed(false); setSel(0); hist.current.i = -1; }} onKeyDown={onKey} />
         </div>
       </div>

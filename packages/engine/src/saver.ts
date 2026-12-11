@@ -1,4 +1,4 @@
-import { ROLES, type ClaudeLimits, type ModelTier, type OfficeEvent, type RoleId, type SaverMode, type Task, type UsageStats } from '@gooma/shared';
+import { ROLES, modelForMode, type ClaudeLimits, type ModelTier, type OfficeEvent, type RoleId, type SaverMode, type Task, type UsageStats } from '@gooma/shared';
 import type { ProjectCtx } from './types.js';
 
 export const TOKEN_BUDGET = Number(process.env.GOOMA_TOKEN_BUDGET ?? 2_000_000);
@@ -41,11 +41,15 @@ export class Saver {
     return task.prompt.length < 500 && /readme|docs?\b|hujjat|rename|typo|comment|izoh|format|lint|changelog/i.test(task.title);
   }
 
+  /** Rol uchun model, "Model rejimi" bo'yicha (Kuchli: hammasi Opus; Tejamkor: PM/arxitektor Sonnet, qolgani Haiku). */
+  roleModel(role: RoleId, mode: SaverMode, base: ModelTier = ROLES[role].model): ModelTier { return modelForMode(mode, role, base); }
+
   pickModel(role: RoleId, task: Pick<Task, 'title' | 'prompt'>, mode: SaverMode): { model: ModelTier; downgraded: boolean } {
     const base = ROLES[role].model;
-    if (mode === 'power' || role === 'pm' || base === 'haiku') return { model: base, downgraded: false };
+    if (mode === 'power') return { model: 'opus', downgraded: false };
+    if (mode === 'saver') { const m = modelForMode(mode, role, base); return { model: m, downgraded: m !== base }; }
+    if (role === 'pm' || base === 'haiku') return { model: base, downgraded: false };
     if (this.isSimple(task)) return { model: 'haiku', downgraded: true };
-    if (mode === 'saver' && base === 'opus') return { model: 'sonnet', downgraded: true };
     return { model: base, downgraded: false };
   }
 

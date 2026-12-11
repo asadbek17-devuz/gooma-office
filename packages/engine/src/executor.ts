@@ -85,6 +85,7 @@ export async function runTask(ctx: ProjectCtx, agent: AgentState, task: Task): P
       if (await commitWorktree(cwd, `${agent.info.name}: ${task.title}`)) {
         const m = await mergeAgentBranch(proj.path, `gooma/${id}`);
         if (m.ok) ctx.feed('Tizim', `${agent.info.name} ishi asosiy papkaga qo'shildi`, '#5ED39A');
+        else if (m.dirty) ctx.feed('Tizim', m.error!, '#FF8A5B');
         else {
           ctx.feed('Tizim', `Ziddiyat: ${agent.info.name} ishi qo'shilmadi — integratsiya kerak`, '#FF8A5B');
           const open = (await ctx.db.listTasks(proj.id)).some((t) => t.role === 'integration' && ['queued', 'in_progress'].includes(t.status));

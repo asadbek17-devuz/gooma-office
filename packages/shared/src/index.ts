@@ -278,6 +278,8 @@ export interface GoomaBridge {
     switchAccount?(): Promise<{ ok: boolean; error?: string }>; // boshqa Claude akkauntiga o'tish
   };
   arch?: { read(projectId: string): Promise<string>; save(req: ArchSaveRequest): Promise<{ ok: boolean; path?: string; canceled?: boolean; error?: string }> }; // arxitektura eksporti (saqlash dialogi bilan)
+  /** Chatga rasm biriktirish: <loyiha>/.gooma/attachments/ ga saqlaydi, nisbiy yo'lni qaytaradi. */
+  attach?: { save(projectId: string, name: string, mime: string, dataBase64: string): Promise<{ ok: boolean; rel?: string; error?: string }> };
   os?: { homeDir(): Promise<string>; pickFolder(): Promise<string | null> };
   // Ichki Neovim (faqat Linux). Mock bridge'da yo'q.
   nvim?: {

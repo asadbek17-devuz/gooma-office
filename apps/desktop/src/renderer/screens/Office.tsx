@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
-import { ROLES } from '@gooma/shared';
+import { MODEL_MODE_TITLES, ROLES, type SaverMode } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
 import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch, Cloud, Network, Trash2 } from 'lucide-react';
@@ -108,6 +108,8 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [mode, setMode] = useState<SaverMode>(project.saverMode ?? 'balanced');
+  useEffect(() => { setMode(project.saverMode ?? 'balanced'); }, [project.id, project.saverMode]);
   const answer = (approved: boolean) => {
     if (approval) void bridge.send({ type: 'approval.answer', requestId: approval.requestId, approved });
     onApprovalDone();
@@ -127,6 +129,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
           <div className="bar"><i className="used" style={{ width: used + '%' }} /><i className="saved" style={{ width: saved + '%' }} /></div>
           <span className="tiny">{Math.round(used)}% ishlatildi{u ? ` · ${u.savedTokens.toLocaleString()} tejaldi` : ''}</span>
         </div>
+        <span className="chip" title={MODEL_MODE_TITLES[mode].long}>Model: {MODEL_MODE_TITLES[mode].name}</span>
         <LimitPill limits={limits} />
         <button className={'ppill' + (pgOpen ? ' on' : '')} title="Progress" onClick={() => setPgOpen((v) => !v)}>
           <LayoutList size={16} />
@@ -144,6 +147,10 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
           <div className="cfgwrap">
             <button className="btn" aria-label="Sozlamalar" onClick={() => setCfg((v) => !v)}><Settings size={16} /></button>
             {cfg && <div className="cfgpop">
+              <div className="tiny muted" style={{ marginBottom: 6 }}>Model rejimi</div>
+              <div style={{ display: 'grid', gap: 4, marginBottom: 10 }} role="radiogroup" aria-label="Model rejimi">
+                {(['power', 'balanced', 'saver'] as const).map((m) => <label key={m}><input type="radio" name="mmode" checked={mode === m} onChange={() => { setMode(m); void bridge.send({ type: 'settings.update', projectId: project.id, saverMode: m }); }} /> {MODEL_MODE_TITLES[m].long}</label>)}
+              </div>
               <label title={planOwner ? undefined : 'Faqat loyiha egasi o‘zgartira oladi'}><input type="checkbox" checked={autoPlan} disabled={!planOwner} onChange={(e) => { setAutoPlan(e.target.checked); void bridge.send({ type: 'settings.update', projectId: project.id, autoApprovePlan: e.target.checked }); }} /> Rejani avtomatik tasdiqlash</label>
               {nvAvail && <label><input type="checkbox" checked={nvOn} onChange={(e) => setEnabled(e.target.checked)} /> Nvim (Shift+F)</label>}
               <button className="btn" style={{ marginTop: 10 }} onClick={() => { setPhoneOpen(true); setCfg(false); }}><Smartphone size={16} />Telefon</button>

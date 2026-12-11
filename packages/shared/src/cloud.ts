@@ -3,7 +3,7 @@
 export const CLOUD_LABEL = 'gooma';
 export const CLOUD_WORKFLOW_FILE = 'gooma-cloud.yml';
 export const CLOUD_SECRET = 'CLAUDE_CODE_OAUTH_TOKEN';
-export const CLOUD_DEFAULT_MODEL = 'claude-sonnet-5-5';
+export const CLOUD_DEFAULT_MODEL = 'claude-opus-5-5';
 export const CLOUD_BRANCH_PREFIX = 'claude/';
 
 export type CloudStatus = 'sent' | 'queued' | 'running' | 'ready' | 'error' | 'merged' | 'closed';
@@ -100,4 +100,43 @@ export interface CloudBridge {
   keyRemove?(): Promise<{ ok: boolean }>;
   enableAll?(projectId: string): Promise<CloudEnableResult & { error?: string }>;
   keyHealth?(projectId: string): Promise<CloudKeyHealth>;
+}
+
+// ───────────── Model tanlash (bulut issue yorlig'i + ofis "Model rejimi") ─────────────
+/** Issue yorlig'i -> model (qat'iy oq ro'yxat). Boshqa yorliqlar e'tiborsiz. */
+export const CLOUD_MODEL_LABELS: Record<string, string> = {
+  'model:opus': 'claude-opus-5-5',
+  'model:sonnet': 'claude-sonnet-5-5',
+  'model:haiku': 'claude-haiku-5-5',
+};
+export type CloudModelChoice = 'opus' | 'sonnet' | 'haiku';
+export const CLOUD_MODEL_CHOICES: { id: CloudModelChoice; label: string; title: string; name: string; color: string }[] = [
+  { id: 'opus', label: 'model:opus', title: 'Kuchli (Opus)', name: 'Kuchli', color: 'FF5A1F' },
+  { id: 'sonnet', label: 'model:sonnet', title: 'Tez (Sonnet)', name: 'Tez', color: 'FFC861' },
+  { id: 'haiku', label: 'model:haiku', title: 'Arzon (Haiku)', name: 'Arzon', color: '4FD18B' },
+];
+/** Yorliqlardan model: birinchi oq ro'yxatdagi yorliq, aks holda `fallback`. */
+export function cloudModelFromLabels(labels: (string | { name?: string })[] | undefined, fallback: string = CLOUD_DEFAULT_MODEL): string {
+  for (const l of labels ?? []) {
+    const n = typeof l === 'string' ? l : l?.name;
+    if (typeof n === 'string' && Object.prototype.hasOwnProperty.call(CLOUD_MODEL_LABELS, n)) return CLOUD_MODEL_LABELS[n];
+  }
+  return fallback;
+}
+
+/** Model rejimi (loyiha darajasida saverMode ga yoziladi): power=Kuchli, balanced=Muvozanat, saver=Tejamkor. */
+export const MODEL_MODE_TITLES: Record<'power' | 'balanced' | 'saver', { name: string; long: string }> = {
+  power: { name: 'Kuchli', long: 'Kuchli — hamma agentlar Opus' },
+  balanced: { name: 'Muvozanat', long: 'Muvozanat — standart (rollar bo‘yicha)' },
+  saver: { name: 'Tejamkor', long: 'Tejamkor — iloji boricha Haiku/Sonnet' },
+};
+/** Rejimga ko'ra model. `base` — rolning standart modeli (ROLES[role].model). */
+export function modelForMode(mode: 'power' | 'balanced' | 'saver', role: string, base: 'opus' | 'sonnet' | 'haiku'): 'opus' | 'sonnet' | 'haiku' {
+  if (mode === 'power') return 'opus';
+  if (mode === 'saver') return role === 'pm' || role === 'architect' ? 'sonnet' : 'haiku';
+  return base;
+}
+/** Saqlangan qiymatdan model rejimi; noto'g'ri bo'lsa Muvozanat. */
+export function parseModelMode(v: unknown): 'power' | 'balanced' | 'saver' {
+  return v === 'power' || v === 'saver' || v === 'balanced' ? v : 'balanced';
 }

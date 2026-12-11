@@ -47,7 +47,7 @@ export async function runAgentChat(ctx: ProjectCtx, agentId: string, text: strin
       try {
         if (await commitWorktree(cwd, `${name}: ${title}`)) {
           const m = await mergeAgentBranch(proj.path, `gooma/${id}`);
-          ctx.feed('Tizim', m.ok ? `${name} ishi asosiy papkaga qo'shildi` : `Ziddiyat: ${name} ishi qo'shilmadi — integratsiya kerak`, m.ok ? '#5ED39A' : '#FF8A5B');
+          ctx.feed('Tizim', m.ok ? `${name} ishi asosiy papkaga qo'shildi` : m.dirty ? m.error! : `Ziddiyat: ${name} ishi qo'shilmadi — integratsiya kerak`, m.ok ? '#5ED39A' : '#FF8A5B');
         }
       } catch (e: any) { ctx.feed('Tizim', `Commit/merge xatosi: ${String(e?.message ?? e).slice(0, 160)}`, '#FF8A5B'); }
     }
