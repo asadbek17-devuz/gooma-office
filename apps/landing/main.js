@@ -40,7 +40,8 @@ const DOWNLOADS = {
     { t: 'Terminalda kirish:', code: 'claude' },
   ];
   const fileOf = (key, label, note) => ({ key, label, note });
-  const linuxRun = k => ({ t: 'Ishga tushiring:', code: `chmod +x ${fname(k)} && ./${fname(k)}` });
+  const linuxRun = k => ({ t: 'Terminalda ishga tushiring (fayl odatda Downloads papkasida bo‘ladi):', code: `cd ~/Downloads && chmod +x ${fname(k)} && ./${fname(k)}` });
+  const DBNOTE = { t: 'Ma’lumotlar bazasi ichida o‘rnatilgan — PostgreSQL o‘rnatish shart emas. (Kompyuterda PostgreSQL bo‘lsa, gooma uni o‘zi topib ishlatadi.)' };
   const PANELS = {
     fedora: {
       tab: 'Fedora', title: 'Fedora', sub: 'Fedora va RPM asosidagi tizimlar (x86_64)',
@@ -50,10 +51,7 @@ const DOWNLOADS = {
           ? [{ t: 'Paketni yuklab oling va papkasida terminal oching.' }, { t: 'O‘rnating:', code: `sudo dnf install ./${fname('linuxRpm')}` }, { t: 'Ilovalar menyusidan gooma ni oching.' }]
           : [{ t: 'AppImage faylini yuklab oling va papkasida terminal oching.' }, linuxRun('linuxAppImage'), { t: 'Keyingi safar shu fayl ustiga ikki marta bosish kifoya.' }],
       }],
-      reqs: [
-        { t: 'PostgreSQL 14+ o‘rnating va ishga tushiring:', code: 'sudo dnf install postgresql-server && sudo postgresql-setup --initdb && sudo systemctl enable --now postgresql' },
-        ...claudeReq,
-      ],
+      reqs: [DBNOTE, ...claudeReq],
     },
     ubuntu: {
       tab: 'Ubuntu / Debian', title: 'Ubuntu / Debian', sub: 'Ubuntu, Debian, Linux Mint va hosilalari (amd64)',
@@ -61,16 +59,16 @@ const DOWNLOADS = {
         files: [fileOf('linuxDeb', '.deb yuklab olish'), fileOf('linuxAppImage', 'AppImage')],
         steps: [{ t: '.deb faylini yuklab oling va papkasida terminal oching.' }, { t: 'O‘rnating:', code: `sudo apt install ./${fname('linuxDeb')}` }, { t: 'Ilovalar menyusidan gooma ni oching.' }],
       }],
-      reqs: [{ t: 'PostgreSQL 14+ o‘rnating:', code: 'sudo apt install postgresql' }, ...claudeReq],
+      reqs: [DBNOTE, ...claudeReq],
     },
     linux: {
       tab: 'Boshqa Linux', title: 'Boshqa Linux', sub: 'Arch, openSUSE va boshqa distributivlar (x86_64)',
       blocks: [{
         files: [fileOf('linuxAppImage', 'AppImage yuklab olish'), fileOf('linuxTar', '.tar.gz arxiv')],
-        steps: [{ t: 'AppImage ni yuklab oling va ishga tushiring:', code: `chmod +x ${fname('linuxAppImage')} && ./${fname('linuxAppImage')}` },
+        steps: [{ t: 'AppImage ni yuklab oling va ishga tushiring:', code: `cd ~/Downloads && chmod +x ${fname('linuxAppImage')} && ./${fname('linuxAppImage')}` },
           { t: 'Yoki arxivni oching va ichidagi gooma faylini ishga tushiring:', code: `tar -xzf ${fname('linuxTar')}` }],
       }],
-      reqs: [{ t: 'PostgreSQL 14+ ni distributivingiz paket menejeri orqali o‘rnating va xizmatni yoqing (masalan, Arch: pacman -S postgresql).' }, ...claudeReq],
+      reqs: [DBNOTE, ...claudeReq],
     },
     windows: {
       tab: 'Windows', title: 'Windows', sub: 'Windows 10 va yangiroq, 64-bit',
@@ -79,7 +77,7 @@ const DOWNLOADS = {
         steps: [{ t: 'gooma-setup-0.1.0.exe ni ishga tushiring.' }, { t: 'Agar “Windows protected your PC” chiqsa: “More info” → “Run anyway” ni bosing.' }, { t: 'Next → Install ni bosing, so‘ng gooma ni oching.' }],
       }],
       reqs: [
-        { t: 'PostgreSQL 14+ o‘rnatuvchisi:', link: ['postgresql.org/download/windows', 'https://www.postgresql.org/download/windows/'] },
+        DBNOTE,
         { t: 'Node.js LTS (claude CLI uchun):', link: ['nodejs.org', 'https://nodejs.org'] },
         { t: 'PowerShell da claude CLI ni o‘rnating:', code: NPM },
         { t: 'PowerShell da kiring:', code: 'claude' },
