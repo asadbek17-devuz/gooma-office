@@ -86,4 +86,8 @@ CREATE INDEX IF NOT EXISTS projects_owner_idx ON projects(owner_id);
 ALTER TABLE tasks ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS enc smallint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS project_sync (
+  project_id text PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+  settings jsonb NOT NULL DEFAULT '{}'
+);
 `;

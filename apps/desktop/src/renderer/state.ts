@@ -1,4 +1,4 @@
-import type { ClaudeLimits, AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
+import type { SyncStatus, TeamState, ClaudeLimits, AgentInfo, OfficeEvent, ScopedEvent, PmChoice, PmReport, ProjectProgress, Task, UsageStats } from '@gooma/shared';
 
 export interface FeedItem { at: string; who: string; text: string; color?: string }
 export type TItem = { id: number; at: number } & (
@@ -27,8 +27,10 @@ export interface OfficeState {
   agents: Record<string, AgentInfo>;
   choices: PmChoice[];
   progress: ProjectProgress | null;
+  sync: SyncStatus | null;
+  team: TeamState | null;
 }
-export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null, transcript: [], tseq: 1 };
+export const initialState: OfficeState = { usage: null, report: null, tasks: [], feed: [], logs: {}, agents: {}, choices: [], progress: null, transcript: [], tseq: 1, sync: null, team: null };
 
 export type Action = { type: 'reset' } | { type: 'event'; e: OfficeEvent } | { type: 'choice.done'; id: string; answer?: string };
 
@@ -41,6 +43,8 @@ export function reducer(s: OfficeState, a: Action): OfficeState {
   const e = a.e;
   switch (e.type) {
     case 'usage': return { ...s, usage: e.usage };
+    case 'sync.status': return { ...s, sync: e.status };
+    case 'team.state': return { ...s, team: e.state, sync: s.sync ?? e.state.status };
     case 'progress': return { ...s, progress: e.progress };
     case 'report': return add({ ...s, report: e.report }, { k: 'report', report: e.report });
     case 'task.created':

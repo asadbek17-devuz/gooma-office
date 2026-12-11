@@ -3,7 +3,7 @@ import { createOffice } from '@gooma/office';
 import type { ClaudeLimits, ApprovalRequest, OfficeEvent, Project } from '@gooma/shared';
 import { bridge } from '../bridge';
 import { Logo } from '../Logo';
-import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight } from 'lucide-react';
+import { Pause, Play, Users, X, SquareTerminal, Settings, Smartphone, LayoutList, PanelRight, GitBranch } from 'lucide-react';
 import { Terminal } from '../Terminal';
 import type { OfficeState } from '../state';
 import { NvimPanel } from '../NvimPanel';
@@ -12,6 +12,8 @@ import { RemoteModal } from '../RemoteModal';
 import { ProgressPanel } from '../ProgressPanel';
 import { LimitPill, hhmm } from '../LimitPill';
 import { PHASES, fmtMin } from '../format';
+import { SyncPill } from '../SyncPill';
+import { TeamPanel } from '../TeamPanel';
 
 const SW_KEY = 'gooma.sidebar.w';
 const clampW = (n: number) => Math.min(720, Math.max(360, Math.round(n)));
@@ -41,6 +43,7 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
   const [nvOpen, setNvOpen] = useState(false);
   const [cfg, setCfg] = useState(false);
   const [pgOpen, setPgOpen] = useState(false);
+  const [ghOpen, setGhOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [side, setSide] = useState(false);
   const [sw, setSw] = useState(() => clampW(Number(localStorage.getItem(SW_KEY)) || 460));
@@ -113,8 +116,10 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
           {state.progress ? <><span>{PHASES.find(([id]) => id === state.progress!.phase)?.[1]}</span><b>{Math.round(state.progress.progress)}%</b>
             <span className="tiny muted">{estimating ? 'baholanmoqda…' : `~${fmtMin(state.progress.remainingMin)} qoldi`}</span></> : <span>Progress</span>}
         </button>
+        <SyncPill sync={state.sync} onClick={() => setGhOpen(true)} />
         <button className="btn" onClick={onTogglePause}>{paused ? <><Play size={16} />Davom</> : <><Pause size={16} />Pauza</>}</button>
         <button className="btn" onClick={onTeam}><Users size={16} />Jamoa</button>
+        <button className="btn" title="Jamoa (GitHub)" onClick={() => setGhOpen(true)}><GitBranch size={16} />GitHub</button>
         {nvReady && <button className="btn" title="Shift+F" onClick={() => setNvOpen((v) => !v)}><SquareTerminal size={16} />Nvim</button>}
         {(
           <div className="cfgwrap">
@@ -134,10 +139,11 @@ export function Office({ project, limits, state, buffer, sink, paused, onToggleP
         const w = limits.fiveHour?.status === 'rejected' ? limits.fiveHour : limits.sevenDay?.status === 'rejected' ? limits.sevenDay : limits.fiveHour ?? limits.sevenDay;
         return <div className="limban" role="alert">Limit tugadi{w ? ` — ${hhmm(w.resetsAt)} da avtomatik davom etadi` : ''}</div>;
       })()}
+      {ghOpen && <TeamPanel project={project} state={state} onClose={() => setGhOpen(false)} />}
       {phoneOpen && <RemoteModal onClose={() => setPhoneOpen(false)} />}
       <div className="body" style={{ '--sw': sw + 'px' } as React.CSSProperties}>
         <div className="canvas" ref={box}>
-          {pgOpen && <ProgressPanel progress={state.progress} tasks={state.tasks} onClose={() => setPgOpen(false)} />}
+          {pgOpen && <ProgressPanel progress={state.progress} tasks={state.tasks} team={state.team} projectId={project.id} onClose={() => setPgOpen(false)} />}
           {toast && <div className="toast">{toast}</div>}
           {nvOpen && <NvimPanel cwd={project.path} onClose={() => setNvOpen(false)} onExternal={external} />}
         </div>

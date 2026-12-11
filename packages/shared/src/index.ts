@@ -175,7 +175,9 @@ export type OfficeEvent =
   | { type: 'memory.read'; agentId: string; file: string; pct: number } // LOYIHA.md o'qish jarayoni
   | { type: 'progress'; progress: ProjectProgress } // modullar jadvali, umumiy progress
   | { type: 'pm.options'; projectId: string; choice: PmChoice } // PM variantlar va maslahat beradi
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  | { type: 'sync.status'; status: SyncStatus } // GitHub sinxronlash holati
+  | { type: 'team.state'; state: TeamState }; // jamoa: a'zolar, egalik, boshqalar progressi
 
 // PM foydalanuvchiga variantlar taklif qiladi (masalan: "To'lov uchun qaysi tizim?")
 export interface PmOption {
@@ -221,7 +223,13 @@ export type EngineCommand =
   | { type: 'team.update'; projectId: string; team: TeamConfig }
   | { type: 'settings.update'; projectId: string; permissionMode?: PermissionMode; saverMode?: SaverMode; reportInterval?: ReportInterval }
   | { type: 'approval.answer'; requestId: string; approved: boolean }
-  | { type: 'pm.choose'; projectId: string; choiceId: string; optionId?: string; custom?: string };
+  | { type: 'pm.choose'; projectId: string; choiceId: string; optionId?: string; custom?: string }
+  | { type: 'sync.configure'; projectId: string; settings: Partial<SyncSettings> }
+  | { type: 'sync.now'; projectId: string }
+  | { type: 'sync.push'; projectId: string }
+  | { type: 'team.load'; projectId: string }
+  | { type: 'team.setOwner'; projectId: string; moduleName: string; github?: string }
+  | { type: 'team.setMembers'; projectId: string; members: TeamMember[] };
 
 // Xavfli amal uchun tasdiq so'rovi (engine → UI)
 export interface ApprovalRequest {
@@ -233,6 +241,7 @@ export interface ApprovalRequest {
 
 // Electron preload orqali renderer'ga beriladigan API
 export interface GoomaBridge {
+  github?: GithubBridge; // GitHub jamoa ishi
   admin?: AdminBridge; // Boshqaruv paneli (faqat adminlar)
   users?: UserAuthBridge; // gooma foydalanuvchilari (login/parol, shifrlash)
   send(cmd: EngineCommand): Promise<void>;
@@ -325,6 +334,9 @@ export interface AdminUserRow {
   lockedUntil?: string;
   projectCount: number;
   online: boolean;
+  tasksTotal?: number;
+  tasksDone?: number;
+  tokensTotal?: number;
 }
 export interface LoginEvent {
   id: number;
@@ -353,6 +365,10 @@ export interface AdminBridge {
   deleteUser(userId: string): Promise<AuthResult>;
   devices(): Promise<DeviceInfo[]>;
   kickDevice(id: string): Promise<void>;
+  overview(): Promise<AdminOverview>;
+  userDetail(userId: string): Promise<AdminUserDetail | null>;
+  projects(): Promise<AdminProjectRow[]>;
+  audit(limit?: number): Promise<AuditEntry[]>;
 }
 
 // ───────────── Claude akkaunt limitlari ─────────────
@@ -367,4 +383,77 @@ export interface ClaudeLimits {
   sevenDay?: LimitWindow;
   status: string;          // umumiy holat
   updatedAt: number;       // unix ms
+}
+
+// ───────────── Boshqaruv paneli: kengaytma (statistika, audit) ─────────────
+export interface AdminDayStat { day: string; logins: number; tasksDone: number } // day: YYYY-MM-DD
+export interface AdminOverview {
+  users: number;
+  activeToday: number;
+  runningProjects: number;
+  activeAgents: number;
+  tasksDoneToday: number;
+  tokensToday: number; // bugun faol bo'lgan loyihalarning jami tokenlari (usage jadvalida sana yo'q)
+  failedLogins24h: number;
+  days: AdminDayStat[]; // oxirgi 14 kun, eskidan yangiga
+  online: { id: string; username: string; displayName: string; lastLoginAt?: string }[];
+}
+export interface AdminProjectRow {
+  id: string;
+  ownerId?: string;
+  ownerUsername?: string;
+  name: string;
+  path: string;
+  status: string;
+  phase: 'planning' | 'building' | 'testing' | 'done';
+  progress: number; // 0..1
+  tasksDone: number;
+  tasksTotal: number;
+  agents: number;
+  tokens: number;
+  createdAt: string;
+  lastActiveAt: string;
+}
+export interface AdminUserDetail {
+  user: AdminUserRow;
+  projects: AdminProjectRow[];
+  tasksByDay: { day: string; done: number }[]; // 7 kun
+  logins: LoginEvent[];
+}
+export interface AuditEntry {
+  id: number;
+  actorId?: string;
+  actor: string;
+  action: string; // 'user.create' | 'user.block' | 'user.unblock' | 'user.unlock' | 'user.admin_on' | 'user.admin_off' | 'user.reset_password' | 'user.delete'
+  target?: string;
+  at: string;
+  details?: string;
+}
+
+// ───────────── Jamoa va GitHub sinxronlash ─────────────
+// Repoda: docs/gooma/team.json (a'zolar + modul egalari), docs/gooma/progress/<github>.json (har a'zoning progressi).
+export interface TeamMember { name: string; github: string; email?: string }
+export interface TeamFile { members: TeamMember[]; modules: Record<string, string> } // modul nomi (yoki id) -> egasi github
+export interface MemberModuleProgress { name: string; status: ModuleStatus; progress: number }
+export interface MemberProgress { github: string; updatedAt: string; progress: number; modules: MemberModuleProgress[] }
+export interface SyncSettings {
+  remoteUrl?: string; branch: string; autoPush: boolean;
+  intervalMin: number; // 0 = avtomatik sinxronlash o'chiq
+  runUnassigned: boolean; // "Belgilanmaganlarni ham bajarish"
+  me?: TeamMember; // mahalliy foydalanuvchining GitHub identifikatori
+}
+export const DEFAULT_SYNC: SyncSettings = { branch: 'main', autoPush: false, intervalMin: 5, runUnassigned: true };
+export interface SyncStatus {
+  projectId: string;
+  state: 'off' | 'idle' | 'syncing' | 'error' | 'conflict';
+  lastSyncAt?: string; ahead: number; behind: number; error?: string;
+}
+export interface TeamState { projectId: string; settings: SyncSettings; status: SyncStatus; team: TeamFile; progresses: MemberProgress[] }
+export interface GithubBridge {
+  /** git ls-remote bilan tekshiradi (mavjud git/gh kirish ma'lumotlari bilan). */
+  verify(url: string): Promise<{ ok: boolean; error?: string; branches?: string[] }>;
+  /** Repo'ni papkaga klonlaydi va gooma loyihasini yaratadi. */
+  clone(url: string, dest: string, name?: string): Promise<{ ok: boolean; error?: string; projectId?: string }>;
+  /** git config / gh orqali mahalliy identifikator. */
+  identity(): Promise<TeamMember | null>;
 }

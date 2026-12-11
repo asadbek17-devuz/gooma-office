@@ -7,7 +7,14 @@ import type { RoleId } from '@gooma/shared';
 
 const exec = promisify(execFile);
 const G = ['-c', 'user.name=gooma', '-c', 'user.email=gooma@local'];
-const git = (cwd: string, ...args: string[]) => exec('git', [...G, ...args], { cwd });
+/** Jamoa rejimida: commitlar mahalliy foydalanuvchi nomidan (loyiha papkasi bo'yicha). */
+const identities = new Map<string, { name: string; email: string }>();
+export function setCommitIdentity(root: string, id?: { name: string; email: string }): void { if (id) identities.set(root, id); else identities.delete(root); }
+const idArgs = (cwd: string) => {
+  for (const [root, id] of identities) if (cwd === root || cwd.startsWith(root + '/')) return ['-c', `user.name=${id.name}`, '-c', `user.email=${id.email}`];
+  return G;
+};
+export const git = (cwd: string, ...args: string[]) => exec('git', [...idArgs(cwd), ...args], { cwd, maxBuffer: 16 * 1024 * 1024 });
 
 /** Worktree'da ishlaydigan (kod yozuvchi) rollar. */
 export const WORKTREE_ROLES: RoleId[] = ['frontend', 'backend', 'mobile', 'designer'];
@@ -58,17 +65,20 @@ const mergeLocks = new Map<string, Promise<unknown>>();
 /** Agent branchini asosiy papkaga (joriy branch) merge qiladi; ketma-ket, loyiha bo'yicha qulf bilan.
  *  Ziddiyat bo'lsa merge bekor qilinadi va false qaytadi. Asosiy papkadagi commit qilinmagan
  *  o'zgarishlar (masalan LOYIHA.md) avval commit qilinadi. */
-export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string }> {
+export function withProjectLock<T>(projectPath: string, fn: () => Promise<T>): Promise<T> {
   const prev = mergeLocks.get(projectPath) ?? Promise.resolve();
-  const run = prev.catch(() => {}).then(async () => {
+  const run = prev.catch(() => {}).then(fn);
+  mergeLocks.set(projectPath, run);
+  return run;
+}
+export function mergeAgentBranch(projectPath: string, branch: string): Promise<{ ok: boolean; error?: string }> {
+  return withProjectLock(projectPath, async () => {
     await git(projectPath, 'add', '-A');
     const { stdout } = await git(projectPath, 'status', '--porcelain');
     if (stdout.trim()) await git(projectPath, 'commit', '-q', '-m', 'gooma: hujjatlar yangilandi');
     try { await git(projectPath, 'merge', '--no-edit', '-q', branch); return { ok: true }; }
     catch (e: any) { await git(projectPath, 'merge', '--abort').catch(() => {}); return { ok: false, error: String(e?.stderr || e?.message || e).slice(0, 300) }; }
   });
-  mergeLocks.set(projectPath, run);
-  return run;
 }
 
 /** Worktree'ni asosiy branchdagi so'nggi holatga yangilaydi (boshqa agentlar ishi ko'rinsin). */

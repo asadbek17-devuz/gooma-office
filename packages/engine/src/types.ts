@@ -6,6 +6,7 @@ import type { Scheduler } from './scheduler.js';
 import type { Decisions } from './decisions.js';
 import type { Progress } from './progress.js';
 import type { Reports } from './reports.js';
+import type { TeamSync } from './sync.js';
 
 export interface AgentState { info: AgentInfo; busy: boolean; sessionId?: string; memoryOffset: number }
 
@@ -28,4 +29,6 @@ export interface ProjectCtx {
   bg: Set<Promise<unknown>>;
   lastActivity?: string;
   afterDecisions: (() => void)[];
+  /** GitHub jamoa ishi (sinxronlash, egalik). */
+  sync?: TeamSync;
 }

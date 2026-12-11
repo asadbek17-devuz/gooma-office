@@ -66,8 +66,12 @@ export class Scheduler {
     const { ctx } = this;
     const tasks = await ctx.db.listTasks(ctx.project.id);
     const byId = new Map(tasks.map((t) => [t.id, t]));
+    // Jamoa rejimi: faqat o'zimizga tegishli (yoki belgilanmagan) modullar vazifalari bajariladi
+    const sync = ctx.sync?.active ? ctx.sync : undefined;
+    const modName = sync ? new Map((await ctx.db.listModules(ctx.project.id)).map((m) => [m.id, m.name])) : undefined;
     for (const t of tasks) {
       if (t.status !== 'queued' || this.held.has(t.id)) continue;
+      if (sync && t.moduleId && !sync.shouldRun(modName?.get(t.moduleId), t.moduleId)) continue;
       const deps = t.dependsOn.map((d) => byId.get(d));
       if (deps.some((d) => !d || d.status === 'failed' || d.status === 'blocked')) {
         await this.set(t, { status: 'blocked' });

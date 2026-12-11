@@ -158,6 +158,10 @@ function registerIpc() {
     if (r.ok) try { fs.rmSync(userDir(String(uid)), { recursive: true, force: true }); } catch { /* ignore */ }
     return r;
   });
+  adm('overview', (id, a) => a.overview(id));
+  adm('userDetail', (id, a, uid: string) => a.userDetail(id, String(uid)));
+  adm('projects', (id, a) => a.adminProjects(id));
+  adm('audit', (id, a, limit?: number) => a.audit(id, typeof limit === 'number' ? limit : 100));
   adm('devices', () => remote?.devices() ?? []);
   adm('kickDevice', (_id, _a, did: string) => { remote?.kick(String(did)); });
 
@@ -178,6 +182,11 @@ function registerIpc() {
   h('gooma:remote.start', remoteStart);
   h('gooma:remote.stop', remoteStop);
   h('gooma:remote.rotate', async () => { await remoteStop(); saveToken(randomBytes(24).toString('hex')); return remoteStart(); });
+  // ───── GitHub jamoa ishi (git/gh mavjud kirish ma'lumotlari bilan; tokenlar saqlanmaydi) ─────
+  h('gooma:github.verify', async (url: string) => (await getEngine()).github.verify(String(url)));
+  h('gooma:github.clone', async (url: string, dest: string, name?: string) => (await getEngine()).github.clone(String(url), String(dest), name ? String(name) : undefined));
+  h('gooma:github.identity', async () => (await getEngine()).github.identity());
+  // ───── /GitHub ─────
   h('gooma:auth.status', async () => (await getEngine()).authStatus());
   h('gooma:auth.login', async () => (await getEngine()).login());
 }

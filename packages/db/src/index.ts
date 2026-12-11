@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import type { AgentInfo, ModuleInfo, PermissionMode, PmReport, Project, ReportInterval, RoleId, SaverMode, Task, TaskStatus, TeamConfig, UsageStats } from '@gooma/shared';
+import type { AgentInfo, SyncSettings, ModuleInfo, PermissionMode, PmReport, Project, ReportInterval, RoleId, SaverMode, Task, TaskStatus, TeamConfig, UsageStats } from '@gooma/shared';
 import { DEFAULT_URL, migrate } from './migrate.js';
 
 export { migrate } from './migrate.js';
@@ -205,6 +205,19 @@ function createDbFromPool(pool: pg.Pool, ownerId?: string, cipher?: FieldCipher)
     async getUsage(projectId: string): Promise<UsageStats> {
       const r = await q(`SELECT * FROM usage WHERE project_id=$1 AND ${ownChild('project_id', 2)}`, [projectId, owner]);
       return r.rows[0] ? toUsage(r.rows[0]) : { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, savedTokens: 0, limitUsedPct: 0 };
+    },
+    /** GitHub jamoa sozlamalari (loyiha bo'yicha, mahalliy foydalanuvchiga tegishli). */
+    async getSyncSettings(projectId: string): Promise<Partial<SyncSettings>> {
+      const r = await q(`SELECT settings FROM project_sync WHERE project_id=$1 AND ${ownChild('project_id', 2)}`, [projectId, owner]);
+      return r.rows[0]?.settings ?? {};
+    },
+    async setSyncSettings(projectId: string, patch: Partial<SyncSettings>): Promise<Partial<SyncSettings>> {
+      await assertOwn(projectId);
+      const cur: Record<string, unknown> = (await q(`SELECT settings FROM project_sync WHERE project_id=$1`, [projectId])).rows[0]?.settings ?? {};
+      const next = { ...cur };
+      for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === null || v === '') delete next[k]; else next[k] = v; }
+      await q(`INSERT INTO project_sync(project_id,settings) VALUES($1,$2) ON CONFLICT (project_id) DO UPDATE SET settings=$2`, [projectId, JSON.stringify(next)]);
+      return next as Partial<SyncSettings>;
     },
     async close(): Promise<void> { cipher = undefined; await pool.end(); },
   };

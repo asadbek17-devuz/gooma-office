@@ -38,8 +38,17 @@ const bridge: GoomaBridge & { usersExt?: unknown; liveStatus?: () => Promise<Pro
     unlock: (id) => ipcRenderer.invoke('gooma:admin.unlock', id),
     resetPassword: (id, pw) => ipcRenderer.invoke('gooma:admin.resetPassword', id, pw),
     deleteUser: (id) => ipcRenderer.invoke('gooma:admin.deleteUser', id),
+    overview: () => ipcRenderer.invoke('gooma:admin.overview'),
+    userDetail: (id) => ipcRenderer.invoke('gooma:admin.userDetail', id),
+    projects: () => ipcRenderer.invoke('gooma:admin.projects'),
+    audit: (limit) => ipcRenderer.invoke('gooma:admin.audit', limit),
     devices: () => ipcRenderer.invoke('gooma:admin.devices'),
     kickDevice: (id) => ipcRenderer.invoke('gooma:admin.kickDevice', id),
+  },
+  github: {
+    verify: (url) => ipcRenderer.invoke('gooma:github.verify', url),
+    clone: (url, dest, name) => ipcRenderer.invoke('gooma:github.clone', url, dest, name),
+    identity: () => ipcRenderer.invoke('gooma:github.identity'),
   },
   os: {
     homeDir: () => ipcRenderer.invoke('gooma:os.homeDir'),

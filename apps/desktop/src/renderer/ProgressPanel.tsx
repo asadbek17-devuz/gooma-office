@@ -1,13 +1,24 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ROLES, type ModuleInfo, type ModuleStatus, type ProjectProgress, type Task } from '@gooma/shared';
+import { ROLES, type ModuleInfo, type ModuleStatus, type ProjectProgress, type Task, type TeamState } from '@gooma/shared';
+import { bridge } from './bridge';
 import { Check, ChevronDown, ChevronRight, ChevronUp, FileText, X } from 'lucide-react';
 import { PHASES, fmtMin } from './format';
+import './team.css';
 
 const ST: Record<ModuleStatus, string> = { planned: 'Rejada', in_progress: 'Ishda', testing: 'Testda', done: 'Tayyor', blocked: 'Bloklangan' };
 const TST: Record<string, string> = { queued: 'Navbatda', in_progress: 'Ishda', testing: 'Testda', review: 'Tekshiruvda', done: 'Tayyor', failed: 'Xato', blocked: 'Bloklangan' };
 type Key = 'default' | 'progress' | 'remainingMin';
 
-export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectProgress | null; tasks: Task[]; onClose: () => void }) {
+export function ProgressPanel({ progress, tasks, team, projectId, onClose }: { progress: ProjectProgress | null; tasks: Task[]; team?: TeamState | null; projectId?: string; onClose: () => void }) {
+  const teamMode = !!team?.settings.remoteUrl;
+  const members = team?.team.members ?? [];
+  const ownerOf = (m: ModuleInfo) => team?.team.modules[m.name] ?? team?.team.modules[m.id] ?? '';
+  const other = (m: ModuleInfo) => {
+    const o = ownerOf(m); if (!o || o.toLowerCase() === team?.settings.me?.github.toLowerCase()) return null;
+    const mp = team?.progresses.find((p) => p.github.toLowerCase() === o.toLowerCase())?.modules.find((x) => x.name === m.name);
+    const nm = members.find((x) => x.github.toLowerCase() === o.toLowerCase())?.name ?? o;
+    return `${nm} bajaryapti${mp ? ` · ${Math.round(mp.progress)}%` : ''}`;
+  };
   const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: 'default', dir: 1 });
   const [open, setOpen] = useState<string | null>(null);
   const mods = progress?.modules ?? [];
@@ -48,7 +59,7 @@ export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectP
         <div className="twrap">
           <table className="mtable">
             <thead><tr>
-              <th>Modul</th><th>Qatlam</th><th>Mas’ul</th><th>Holat</th><th>Hozir nima qilinyapti</th>
+              <th>Modul</th><th>Qatlam</th><th>Mas’ul</th>{teamMode && <th>Egasi</th>}<th>Holat</th><th>Hozir nima qilinyapti</th>
               {th('progress', 'Bajarildi')}<th>Vazifalar</th><th>Sarflandi</th>{th('remainingMin', 'Qoldi')}<th>Bog‘liq</th>
             </tr></thead>
             <tbody>
@@ -62,6 +73,14 @@ export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectP
                       <td><div className="mname">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}<div><b>{m.name}</b><div className="tiny muted">{m.description}</div></div></div></td>
                       <td><span className="chip">{m.layer}</span></td>
                       <td><span className="rdot" style={{ background: role?.color }} />{role?.title ?? m.ownerRole}</td>
+                      {teamMode && <td onClick={(e) => e.stopPropagation()}>
+                        <select className="ownsel" aria-label="Modul egasi" value={ownerOf(m)} onChange={(e) => void bridge.send({ type: 'team.setOwner', projectId: projectId ?? m.projectId, moduleName: m.name, github: e.target.value || undefined })}>
+                          <option value="">Belgilanmagan</option>
+                          {members.map((x) => <option key={x.github} value={x.github}>{x.name || x.github}</option>)}
+                          {ownerOf(m) && !members.some((x) => x.github.toLowerCase() === ownerOf(m).toLowerCase()) && <option value={ownerOf(m)}>{ownerOf(m)}</option>}
+                        </select>
+                        {other(m) && <span className="otherprog">{other(m)}</span>}
+                      </td>}
                       <td><span className={'chip st-' + m.status}>{ST[m.status]}</span></td>
                       <td className={m.current ? '' : 'muted'}>{m.current ?? '—'}</td>
                       <td><div className="pcell"><div className="bar thin"><i className={'used' + (m.status === 'done' ? ' done' : '')} style={{ width: m.progress + '%' }} /></div><span className="tiny">{Math.round(m.progress)}%</span></div></td>
@@ -70,7 +89,7 @@ export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectP
                       <td className="tiny">{m.dependsOn.length ? m.dependsOn.map(nameOf).join(', ') : <span className="muted">—</span>}</td>
                     </tr>
                     {isOpen && (
-                      <tr className="mtasks"><td colSpan={10}>
+                      <tr className="mtasks"><td colSpan={teamMode ? 11 : 10}>
                         {mt.length === 0 ? <span className="tiny muted">Bu modulda vazifalar hali yo‘q</span> : mt.map((t) => (
                           <div className="trow" key={t.id}><span>{t.title}</span><span className="chip">{TST[t.status] ?? t.status}</span>
                             <div className="bar thin"><i className={'used ' + t.status} style={{ width: t.progress + '%' }} /></div><span className="tiny">{t.progress}%</span></div>
@@ -82,7 +101,7 @@ export function ProgressPanel({ progress, tasks, onClose }: { progress: ProjectP
               })}
             </tbody>
             <tfoot><tr>
-              <td colSpan={5}><b>Jami</b></td>
+              <td colSpan={teamMode ? 6 : 5}><b>Jami</b></td>
               <td><b>{Math.round(progress.progress)}%</b></td>
               <td><b>{sum((m) => m.tasksDone)}/{sum((m) => m.tasksTotal)}</b></td>
               <td><b>{fmtMin(sum((m) => m.spentMin))}</b></td><td><b>{fmtMin(sum((m) => m.remainingMin))}</b></td><td />

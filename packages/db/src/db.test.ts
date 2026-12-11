@@ -42,4 +42,13 @@ describe('db', () => {
     await db.deleteProject(p.id);
     expect(await db.getProject(p.id)).toBeUndefined();
   });
+  it('sync sozlamalari: saqlash, qisman yangilash, o\'chirish', async () => {
+    const p = await db.createProject({ name: 's', path: '/tmp/s', team: {} });
+    expect(await db.getSyncSettings(p.id)).toEqual({});
+    await db.setSyncSettings(p.id, { remoteUrl: 'git@github.com:a/b.git', branch: 'main', autoPush: false });
+    const n = await db.setSyncSettings(p.id, { autoPush: true, me: { name: 'Ali', github: 'ali' } });
+    expect(n).toMatchObject({ remoteUrl: 'git@github.com:a/b.git', autoPush: true, me: { github: 'ali' } });
+    expect((await db.setSyncSettings(p.id, { remoteUrl: '' })).remoteUrl).toBeUndefined();
+    await db.deleteProject(p.id);
+  });
 });

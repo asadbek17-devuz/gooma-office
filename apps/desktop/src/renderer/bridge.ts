@@ -1,4 +1,4 @@
-import type { AdminBridge, AdminUserRow, AuthResult, DeviceInfo, LoginEvent, UserAuthBridge, UserPublic } from '@gooma/shared';
+import type { AdminBridge, AdminOverview, AdminProjectRow, AdminUserRow, AuditEntry, AuthResult, DeviceInfo, LoginEvent, UserAuthBridge, UserPublic } from '@gooma/shared';
 import { passwordProblems } from '@gooma/shared';
 import type { AgentInfo, AgentStatus, ApprovalRequest, GoomaBridge, Project, RoleId, RoomId, ScopedEvent, Task } from '@gooma/shared';
 import { ROLES, defaultTeam } from '@gooma/shared';
@@ -188,10 +188,10 @@ export const users: UsersApi = window.gooma?.users
 function createMockAdmin(): AdminBridge {
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
   let users: AdminUserRow[] = [
-    { id: 'a1', username: 'asadbek', displayName: 'Asadbek', isAdmin: true, disabled: false, createdAt: ago(60 * 24 * 30), lastLoginAt: ago(1), failedAttempts: 0, projectCount: 3, online: true },
-    { id: 'a2', username: 'malika', displayName: 'Malika Karimova', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 12), lastLoginAt: ago(95), failedAttempts: 0, projectCount: 2, online: false },
-    { id: 'a3', username: 'jasur', displayName: 'Jasur', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 5), lastLoginAt: ago(300), failedAttempts: 0, lockedUntil: new Date(Date.now() + 4 * 60_000).toISOString(), projectCount: 0, online: false },
-    { id: 'a4', username: 'dilnoza', displayName: 'Dilnoza', isAdmin: false, disabled: true, createdAt: ago(60 * 24 * 2), failedAttempts: 0, projectCount: 1, online: false },
+    { tasksTotal: 64, tasksDone: 41, tokensTotal: 1840000, id: 'a1', username: 'asadbek', displayName: 'Asadbek', isAdmin: true, disabled: false, createdAt: ago(60 * 24 * 30), lastLoginAt: ago(1), failedAttempts: 0, projectCount: 3, online: true },
+    { tasksTotal: 22, tasksDone: 15, tokensTotal: 612000, id: 'a2', username: 'malika', displayName: 'Malika Karimova', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 12), lastLoginAt: ago(95), failedAttempts: 0, projectCount: 2, online: false },
+    { tasksTotal: 0, tasksDone: 0, tokensTotal: 0, id: 'a3', username: 'jasur', displayName: 'Jasur', isAdmin: false, disabled: false, createdAt: ago(60 * 24 * 5), lastLoginAt: ago(300), failedAttempts: 0, lockedUntil: new Date(Date.now() + 4 * 60_000).toISOString(), projectCount: 0, online: false },
+    { tasksTotal: 7, tasksDone: 7, tokensTotal: 95000, id: 'a4', username: 'dilnoza', displayName: 'Dilnoza', isAdmin: false, disabled: true, createdAt: ago(60 * 24 * 2), failedAttempts: 0, projectCount: 1, online: false },
   ];
   let events: LoginEvent[] = [
     { id: 5, userId: 'a1', username: 'asadbek', at: ago(1), ok: true, source: 'desktop', reason: 'ok' },
@@ -200,6 +200,26 @@ function createMockAdmin(): AdminBridge {
     { id: 2, username: 'admin', at: ago(120), ok: false, source: 'desktop', reason: 'unknown_user' },
     { id: 1, userId: 'a2', username: 'malika', at: ago(95), ok: true, source: 'unlock', reason: 'ok' },
   ];
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const P = (id: string, ownerId: string, ownerUsername: string, name: string, path: string, phase: AdminProjectRow['phase'], progress: number, td: number, tt: number, agents: number, tokens: number, created: number, last: number, status = 'running'): AdminProjectRow =>
+    ({ id, ownerId, ownerUsername, name, path, status, phase, progress, tasksDone: td, tasksTotal: tt, agents, tokens, createdAt: ago(created), lastActiveAt: ago(last) });
+  const projectsAll: AdminProjectRow[] = [
+    P('p1', 'a1', 'asadbek', 'Onlayn do‘kon', '/home/asadbek/projects/shop', 'building', 0.62, 28, 45, 4, 1120000, 60 * 24 * 20, 2),
+    P('p2', 'a1', 'asadbek', 'CRM tizimi', '/home/asadbek/projects/crm', 'testing', 0.84, 13, 15, 4, 540000, 60 * 24 * 9, 35),
+    P('p3', 'a1', 'asadbek', 'Telegram bot', '/home/asadbek/projects/bot', 'done', 1, 4, 4, 3, 180000, 60 * 24 * 4, 60 * 30, 'done'),
+    P('p4', 'a2', 'malika', 'Klinika sayti', '/home/malika/dev/clinic', 'building', 0.4, 9, 22, 4, 420000, 60 * 24 * 6, 110, 'paused'),
+    P('p5', 'a2', 'malika', 'Mobil ilova API', '/home/malika/dev/api', 'planning', 0.08, 1, 12, 2, 192000, 60 * 24 * 2, 60 * 22),
+    P('p6', 'a4', 'dilnoza', 'Blog', '/home/dilnoza/blog', 'done', 1, 7, 7, 3, 95000, 60 * 24 * 2, 60 * 40, 'done'),
+  ];
+  const audits: AuditEntry[] = [
+    { id: 6, actor: 'asadbek', action: 'user.block', target: 'dilnoza', at: ago(50) },
+    { id: 5, actor: 'asadbek', action: 'user.reset_password', target: 'jasur', at: ago(60 * 5), details: 'Yangi shifrlash kaliti yaratildi' },
+    { id: 4, actor: 'asadbek', action: 'user.admin_on', target: 'malika', at: ago(60 * 24 * 3) },
+    { id: 3, actor: 'dilnoza', action: 'user.create', target: 'dilnoza', at: ago(60 * 24 * 2) },
+    { id: 2, actor: 'jasur', action: 'user.create', target: 'jasur', at: ago(60 * 24 * 5) },
+    { id: 1, actor: 'asadbek', action: 'user.create', target: 'asadbek', at: ago(60 * 24 * 30) },
+  ];
+  const note = (action: string, target?: string, details?: string) => { audits.unshift({ id: Date.now(), actor: 'asadbek', action, target, at: new Date().toISOString(), details }); };
   let devices: DeviceInfo[] = [
     { id: 'd1', ip: '192.168.0.23', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Version/17.4 Mobile/15E148 Safari/604.1', connectedAt: ago(12), lastSeenAt: ago(0) },
     { id: 'd2', ip: '192.168.0.41', userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36', connectedAt: ago(75), lastSeenAt: ago(2) },
@@ -214,21 +234,38 @@ function createMockAdmin(): AdminBridge {
       const u = users.find((x) => x.id === id);
       if (d && u?.online) return { ok: false, error: 'O‘zingizni o‘chira olmaysiz' };
       if (d && u?.isAdmin && admins() <= 1) return { ok: false, error: 'Oxirgi administratorni o‘chirib bo‘lmaydi' };
-      patch(id, (x) => ({ ...x, disabled: d })); return ok();
+      patch(id, (x) => ({ ...x, disabled: d })); note(d ? 'user.block' : 'user.unblock', u?.username); return ok();
     },
     async setAdmin(id, v) {
       const u = users.find((x) => x.id === id);
       if (!v && u?.isAdmin && admins() <= 1) return { ok: false, error: 'Oxirgi administratorni olib bo‘lmaydi' };
-      patch(id, (x) => ({ ...x, isAdmin: v })); return ok();
+      patch(id, (x) => ({ ...x, isAdmin: v })); note(v ? 'user.admin_on' : 'user.admin_off', u?.username); return ok();
     },
-    async unlock(id) { patch(id, (x) => ({ ...x, lockedUntil: undefined, failedAttempts: 0 })); return ok(); },
-    async resetPassword(_id, pw) { const p = passwordProblems(pw); return p.length ? { ok: false, error: p.join('; ') } : ok(); },
+    async unlock(id) { note('user.unlock', users.find((x) => x.id === id)?.username); patch(id, (x) => ({ ...x, lockedUntil: undefined, failedAttempts: 0 })); return ok(); },
+    async resetPassword(_id, pw) { const p = passwordProblems(pw); if (!p.length) note('user.reset_password', users.find((x) => x.id === _id)?.username, 'Yangi shifrlash kaliti yaratildi'); return p.length ? { ok: false, error: p.join('; ') } : ok(); },
     async deleteUser(id) {
       if (users.find((x) => x.id === id)?.online) return { ok: false, error: 'O‘zingizni o‘chira olmaysiz' };
-      users = users.filter((x) => x.id !== id); return ok();
+      note('user.delete', users.find((x) => x.id === id)?.username); users = users.filter((x) => x.id !== id); return ok();
     },
     devices: async () => devices.map((d) => ({ ...d })),
     async kickDevice(id) { devices = devices.filter((d) => d.id !== id); },
+    async overview(): Promise<AdminOverview> {
+      const L = [3, 2, 4, 5, 1, 0, 2, 3, 4, 6, 3, 2, 5, 4], T = [6, 9, 14, 11, 4, 2, 7, 12, 18, 15, 9, 6, 16, 11];
+      return {
+        users: users.length, activeToday: 3, runningProjects: projectsAll.filter((p) => p.status === 'running').length, activeAgents: 8, tasksDoneToday: 11,
+        tokensToday: 1_660_000, failedLogins24h: events.filter((e) => !e.ok).length,
+        days: L.map((l, i) => ({ day: day(13 - i), logins: l, tasksDone: T[i] })),
+        online: users.filter((u) => u.online || u.id === 'a2').map((u) => ({ id: u.id, username: u.username, displayName: u.displayName, lastLoginAt: u.lastLoginAt })),
+      };
+    },
+    async projects() { return projectsAll.map((p) => ({ ...p })); },
+    async userDetail(id) {
+      const user = users.find((u) => u.id === id);
+      if (!user) return null;
+      const D = [2, 5, 3, 0, 4, 6, 3];
+      return { user: { ...user }, projects: projectsAll.filter((p) => p.ownerId === id), tasksByDay: D.map((d, i) => ({ day: day(6 - i), done: d })), logins: events.filter((e) => e.userId === id) };
+    },
+    async audit(n = 100) { return audits.slice(0, n); },
   };
 }
 export const adminApi: AdminBridge | undefined = window.gooma ? window.gooma.admin : createMockAdmin();

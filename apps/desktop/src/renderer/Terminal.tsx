@@ -5,6 +5,7 @@ import { bridge } from './bridge';
 import type { OfficeState, TItem } from './state';
 import { StepHeader, deriveStatus, STEPS } from './Status';
 import { hhmm, left, tone } from './LimitPill';
+import { syncFoot } from './SyncPill';
 import { fmtMin } from './format';
 
 // ── Slash buyruqlar ──
@@ -447,6 +448,7 @@ export function Terminal({ project, state, limits, paused, approval, onTogglePau
         {est && <span className="fseg">{est}</span>}
         {ds.active > 0 && <span className="fseg">{ds.active} agent</span>}
         <span className="fseg" style={{ color: lim == null ? undefined : tone(lim) }}>Limit {lim == null ? '—' : lim + '%'}</span>
+        {syncFoot(state.sync) && <span className="fseg" style={{ color: state.sync?.state === 'error' || state.sync?.state === 'conflict' ? '#FF8A5B' : undefined }}>{syncFoot(state.sync)}</span>}
         <span className="fseg fname">{project.name}</span>
       </div>
     </div>

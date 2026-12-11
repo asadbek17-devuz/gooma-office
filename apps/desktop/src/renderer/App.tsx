@@ -164,6 +164,13 @@ function AppInner({ reset }: { reset: () => void }) {
     if (p) openMany([p]); else setScreen('projects');
   };
 
+  const cloned = async (id: string) => {
+    const list = await bridge.listProjects();
+    setProjects(list);
+    const p = list.find((x) => x.id === id);
+    if (p) openMany([p]);
+  };
+
   if (!user) return gate ? <AuthGate onDone={setUser} /> : <div className="center muted">…</div>;
   const view = body();
   return (
@@ -195,7 +202,7 @@ function AppInner({ reset }: { reset: () => void }) {
   }
   return <Projects limits={limits} list={projects} live={live} openIds={openIds} statusOf={statusOf} onNew={() => setScreen('team')}
     onOpen={(p) => openMany([p])} onOpenMany={openMany} onToggle={togglePause} onRunAll={() => bulk(true)} onPauseAll={() => bulk(false)}
-    onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
+    onCloned={(id) => void cloned(id)} onBack={openIds.length && activeId ? () => activate(activeId) : undefined} onAdmin={user?.isAdmin ? () => setScreen('admin') : undefined}
     usage={Object.values(states).map((s) => s.usage?.limitUsedPct).filter((x): x is number => x != null).reduce<number | null>((a, b) => (a == null ? b : Math.max(a, b)), null)} />;
   }
 }

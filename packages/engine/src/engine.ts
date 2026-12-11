@@ -1,5 +1,5 @@
 import { createDb, type Db, type FieldCipher } from '@gooma/db';
-import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits } from '@gooma/shared';
+import { ROLES, type AgentInfo, type ApprovalRequest, type EngineCommand, type OfficeEvent, type Project, type ProjectLiveStatus, type ScopedEvent, type RoleId, type TeamConfig, type ClaudeLimits, type TeamMember } from '@gooma/shared';
 import { authStatus, login } from './auth.js';
 import { createClaudeRunner, type RunSpec, type Runner } from './claude-runner.js';
 import { runAgentChat } from './chat.js';
@@ -14,6 +14,8 @@ import { Progress } from './progress.js';
 import { Reports } from './reports.js';
 import { Saver, hhmm, limitState } from './saver.js';
 import { Scheduler } from './scheduler.js';
+import { TeamSync } from './sync.js';
+import { cloneRepo, localIdentity, verifyRemote } from './team.js';
 import type { AgentState, ProjectCtx } from './types.js';
 import { ensureRepo } from './worktrees.js';
 
@@ -31,6 +33,12 @@ export interface Engine {
   /** Claude akkaunt limitlarining oxirgi holati (akkaunt bo'yicha, loyihaga bog'liq emas). */
   limits(): ClaudeLimits | undefined;
   shutdown(): Promise<void>;
+  /** GitHub jamoa ishi: havolani tekshirish, klonlab loyiha yaratish, mahalliy identifikator. */
+  github: {
+    verify(url: string): Promise<{ ok: boolean; error?: string; branches?: string[] }>;
+    clone(url: string, dest: string, name?: string): Promise<{ ok: boolean; error?: string; projectId?: string }>;
+    identity(): Promise<TeamMember | null>;
+  };
 }
 /** Test va CLI uchun: Engine + idle(). */
 export interface EngineInternal extends Engine { idle(): Promise<void>; db: Db; limiter: Limiter }
@@ -139,6 +147,8 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     await ensureRepo(project.path).catch((e) => ctx.emit({ type: 'error', message: `git: ${e?.message ?? e}` }));
     await ensureMemory(project.path, project.name);
     await reconcileAgents(ctx);
+    ctx.sync = new TeamSync(ctx);
+    await ctx.sync.load().catch((e) => ctx.emit({ type: 'error', message: `Jamoa: ${e?.message ?? e}` }));
     ctx.reports.start();
     return ctx;
   }
@@ -278,6 +288,8 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           for (const t of await db.listTasks(cmd.projectId)) ctx.emit({ type: 'task.updated', task: t });
           ctx.emit({ type: 'usage', usage: await db.getUsage(cmd.projectId) });
           await ctx.progress.flush();
+          ctx.sync?.emitState(); ctx.sync?.emitStatusNow();
+          if (ctx.sync?.active) void ctx.sync.syncNow().catch(() => {});
           ctx.scheduler.kick(); return;
         }
         case 'project.close': return; // fon rejimida ishlashda davom etadi
@@ -321,13 +333,34 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
           c.reports.start(); return;
         }
         case 'pm.choose': { const c = await load(cmd.projectId); await c.decisions.resolve(cmd.choiceId, cmd.optionId, cmd.custom); return; }
+        case 'sync.configure': { const c = await load(cmd.projectId); await c.sync!.configure(cmd.settings); return; }
+        case 'sync.now': { const c = await load(cmd.projectId); await c.sync!.syncNow(); return; }
+        case 'sync.push': { const c = await load(cmd.projectId); await c.sync!.push(); return; }
+        case 'team.load': { const c = await load(cmd.projectId); c.sync!.emitState(); c.sync!.emitStatusNow(); return; }
+        case 'team.setOwner': { const c = await load(cmd.projectId); await c.sync!.setOwner(cmd.moduleName, cmd.github); return; }
+        case 'team.setMembers': { const c = await load(cmd.projectId); await c.sync!.setMembers(cmd.members); return; }
         case 'approval.answer': pending.get(cmd.requestId)?.(cmd.approved); return;
       }
     } catch (e: any) { emitScoped((cmd as any).projectId)({ type: 'error', message: String(e?.message ?? e) }); }
   }
 
+  const github: Engine['github'] = {
+    verify: (url) => verifyRemote(url),
+    identity: () => localIdentity(),
+    async clone(url, dest, name) {
+      const r = await cloneRepo(url, dest);
+      if (!r.ok) return { ok: false, error: r.error };
+      try {
+        const nm = (name?.trim() || url.replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop() || 'loyiha');
+        const p = await db.createProject({ name: nm, path: dest, team: { pm: 1, architect: 1, frontend: 1, backend: 1, integration: 1, tester: 1, secretary: 1 } });
+        await db.setSyncSettings(p.id, { remoteUrl: url.trim(), branch: r.branch ?? 'main' });
+        await load(p.id);
+        return { ok: true, projectId: p.id };
+      } catch (e: any) { return { ok: false, error: String(e?.message ?? e) }; }
+    },
+  };
   return {
-    db, send, limiter,
+    db, send, limiter, github,
     listProjects: () => db.listProjects(),
     authStatus: () => authStatus(opts.claudeBin, opts.claudeEnv),
     login: () => login(opts.claudeBin, opts.claudeEnv),
@@ -358,7 +391,7 @@ export async function createEngineInternal(opts: EngineOptions): Promise<EngineI
     },
     async shutdown() {
       if (limitTimer) clearTimeout(limitTimer);
-      for (const c of ctxs.values()) { c.scheduler.stopped = true; c.scheduler.paused = true; c.reports.stop(); c.decisions.stop(); c.progress.stop(); }
+      for (const c of ctxs.values()) { c.scheduler.stopped = true; c.scheduler.paused = true; c.reports.stop(); c.decisions.stop(); c.progress.stop(); c.sync?.stop(); }
       for (const ac of inflight) ac.abort();
       await Promise.all([...ctxs.values()].map((c) => c.scheduler.settle(4000)));
       ctxs.clear(); opts = { ...opts, cipher: undefined }; await db.close(); },
